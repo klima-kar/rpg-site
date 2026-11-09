@@ -1,0 +1,9 @@
+# The Quartz core in site/core/ is upstream Quartz v4, verbatim, at this commit.
+repo: https://github.com/jackyzha0/quartz
+branch: v4
+commit: d25a6eabf96751ffca56f8a8139272def7a65041
+date: 2026-04-20
+subject: fix(citations): correct URL for CSL locales (#2377)
+# Copied: quartz/, tsconfig.json, globals.d.ts, index.d.ts, package.json (its dependencies).
+# Left out: quartz/util/emojimap.json (15 MB of base64 emoji images, over the commit guard's
+# size limit); a wiki keeps its own copy (site sync warns when it is missing).
