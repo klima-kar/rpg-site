@@ -54,7 +54,6 @@ metadata: Metadata
 asset_transcripts: Transcripts
 asset_chat_logs: Chat logs
 asset_data: Data
-asset_video: Video
 asset_images: Images
 asset_prompts: Prompts
 asset_other: Other
@@ -66,4 +65,3 @@ asset_chat_events_json: Chat events (json)
 asset_chat_events_txt: Chat events (txt)
 asset_quotes: Quotes
 asset_visual_log: Visual log
-asset_video_script: Video script
