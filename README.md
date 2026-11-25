@@ -8,7 +8,7 @@ part into the active campaign's wiki repo (plan §3.8, D13).
 
 | Layer | Where | Owner |
 |---|---|---|
-| **Core** | `core/`: upstream Quartz v4, verbatim, at the commit in `UPSTREAM` (`quartz/`, `tsconfig.json`, `globals.d.ts`, `index.d.ts`; `package.json` only for its dependencies) | rpg-tools, synced |
+| **Core** | `core/`: upstream Quartz v4 at the commit in `UPSTREAM`: code verbatim (`quartz/`, `tsconfig.json`, `globals.d.ts`, `index.d.ts`), `package.json` only for its dependencies, whose ranges are bumped for security (`toml`, `sharp`; see `UPSTREAM`) | rpg-tools, synced |
 | **Shared** | `shared/`: files added to core or replacing core files (they win over `core/`) | rpg-tools, synced |
 | **Theme** | in the wiki repo: `quartz.config.ts` (title, locale, base URL, fonts, colours, plugins), `quartz.layout.ts` (which components go where, the home page's headings and closing text, tile covers), `quartz/styles/custom.scss` (extra tokens), `quartz/components/styles/theme.scss` (the cards, home page and folder pages), `quartz/static/` icons and images, banner and covers in `content/` | the wiki, never touched by sync |
 
@@ -66,6 +66,8 @@ rpg-tools site sync --force     # overwrite files edited in the wiki
 ## Bumping upstream Quartz (once, here)
 
 1. In a clone of `jackyzha0/quartz` (branch `v4`): `git diff <old>..<new> --stat -- quartz package.json`.
+   Core's `package.json` and lock deviate from upstream (security bumps, listed in `UPSTREAM`): keep
+   those ranges when they are newer than upstream's, and run `npm audit fix` in `core/` again.
 2. Replace `core/` with the new commit's files:
    `git archive <new> quartz tsconfig.json globals.d.ts index.d.ts package.json | tar -C core -xf -`
    after `rm -r core/*`, then `rm core/quartz/util/emojimap.json`; update `UPSTREAM`.
