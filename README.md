@@ -14,7 +14,8 @@ part into the active campaign's wiki repo (plan §3.8, D13).
 
 The shared layer:
 
-- generic fixes to core: file-relative image links (`util/path.ts`, with tests), the GitHub Pages
+- generic fixes to core: file-relative image links (`util/path.ts`, with tests: `tools/verify fast site`
+  runs Quartz's tests on `core/` with `shared/` over it, as sync lays them out), the GitHub Pages
   trailing slash on SPA navigation (`components/scripts/spa.inline.ts`), link-preview images from the
   page's own cover or first image (`plugins/emitters/ogImage.tsx`), the theme's `icon.svg` when it has
   one (`Head.tsx`, `favicon.ts`, `ogImage.tsx`), and the exports (`components/index.ts`,
