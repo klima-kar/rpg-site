@@ -39,8 +39,10 @@ def files(root: Path) -> dict[str, Path]:
 def first_difference(a: bytes, b: bytes, context: int = 120) -> str:
     i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
     lo = max(0, i - context)
-    return (f"    at byte {i}:\n    - {a[lo:i + context].decode('utf-8', 'replace')!r}\n"
-            f"    + {b[lo:i + context].decode('utf-8', 'replace')!r}")
+    return (
+        f"    at byte {i}:\n    - {a[lo : i + context].decode('utf-8', 'replace')!r}\n"
+        f"    + {b[lo : i + context].decode('utf-8', 'replace')!r}"
+    )
 
 
 def main() -> int:
