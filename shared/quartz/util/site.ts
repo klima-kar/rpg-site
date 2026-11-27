@@ -49,13 +49,15 @@ export function t(key: string, vars: Record<string, string | number> = {}): stri
 /** The plural form of the noun `key` (`<key>_one`, `<key>_few`, `<key>_many`) for `n`. */
 export function plural(n: number, key: string): string {
   if (n === 1) return t(`${key}_one`)
-  if (site.language === "pl") {
-    // WHY: Polish plural: 2–4 sesje (but 12–14 sesji), 5+ sesji
-    const lastTwo = n % 100
-    const last = n % 10
-    if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return t(`${key}_few`)
-  }
+  if (site.language === "pl" && takesPolishFewForm(n)) return t(`${key}_few`)
   return t(`${key}_many`)
+}
+
+function takesPolishFewForm(n: number): boolean {
+  const lastDigit = n % 10
+  const lastTwoDigits = n % 100
+  const isTeen = lastTwoDigits >= 12 && lastTwoDigits <= 14
+  return lastDigit >= 2 && lastDigit <= 4 && !isTeen
 }
 
 /** The site icon in quartz/static/: the theme's icon.svg when it has one, else icon.png. */

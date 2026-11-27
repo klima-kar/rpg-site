@@ -200,7 +200,6 @@ export function GroupSections({
   )
 }
 
-/** Subfolders first, then pages, each alphabetically. */
 export function sortedChildren(l: Listing, folder: TrieNode): TrieNode[] {
   return [...folder.children].sort((a, b) => {
     if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1

@@ -6,7 +6,7 @@ function fold(text: string): string {
     .replace(/ł/g, "l")
 }
 
-// WHY: several Quartz components ship this inline script; register the listener only once
+// WHY: several Quartz components ship this same inline script
 const w = window as Window & { __ootdFilter?: boolean }
 if (!w.__ootdFilter) {
   w.__ootdFilter = true

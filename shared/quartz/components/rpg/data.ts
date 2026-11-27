@@ -222,7 +222,7 @@ function truncate(text: string, maxLength: number): string {
   return cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:—–-]$/, "") + "…"
 }
 
-/** Lowercase without diacritics, so "zakon wezy" finds "Kult Węża"; cardFilter.inline.ts folds the same way. */
+/** Lowercase without diacritics, so "waz" finds "Wąż"; cardFilter.inline.ts folds the same way. */
 export function fold(text: string): string {
   return text
     .toLowerCase()
