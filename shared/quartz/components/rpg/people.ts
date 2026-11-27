@@ -58,7 +58,7 @@ export function pagesAbout(l: Listing, name: string): QuartzPluginData[] {
   )
 }
 
-/** A folder (…/Mytros/index.md) holding a page of its own name (…/Mytros/Mytros.md) defers to it. */
+/** A folder (…/X/index.md) holding a page of its own name (…/X/X.md) defers to it. */
 export function hasOwnPage(allFiles: QuartzPluginData[], file: QuartzPluginData): boolean {
   if (!isIndex(file)) return false
   const dir = path.posix.dirname(file.relativePath!)
