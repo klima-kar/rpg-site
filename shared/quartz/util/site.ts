@@ -1,14 +1,9 @@
-// The campaign's site settings: `site.json` at the wiki root, written by `rpg-tools site sync`
-// from the campaign manifest (the wiki layout's folder names, the language, the interface
-// strings). The shared components and plugins read folder names and labels from here; the
-// look (colours, fonts, home-page texts) stays in quartz.config.ts, quartz.layout.ts and the scss.
 import fs from "fs"
 import path from "path"
 
 export interface SiteLayout {
   sessions_dir: string
   session_assets_dir: string
-  /** session notes are "<word> <n> - <title>.md" */
   session_word: string
   campaign_context_file: string
   people_dir: string
@@ -17,7 +12,6 @@ export interface SiteLayout {
   npcs_subdir: string
   locations_dir: string
   items_dir: string
-  /** the home page's tiles in order: folder or note → its title and description */
   home_sections: Record<string, { title: string; description: string }>
 }
 
@@ -56,7 +50,7 @@ export function t(key: string, vars: Record<string, string | number> = {}): stri
 export function plural(n: number, key: string): string {
   if (n === 1) return t(`${key}_one`)
   if (site.language === "pl") {
-    // Polish: 2–4 sesje (but 12–14 sesji), 5+ sesji
+    // WHY: Polish plural: 2–4 sesje (but 12–14 sesji), 5+ sesji
     const lastTwo = n % 100
     const last = n % 10
     if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return t(`${key}_few`)
