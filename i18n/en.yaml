@@ -1,6 +1,3 @@
-# Interface strings of the shared Quartz components, English. See pl.yaml.
-
-# plural nouns: English uses _one and _many (_few is unused)
 session_one: session
 session_few: sessions
 session_many: sessions
@@ -17,7 +14,6 @@ entry_one: entry
 entry_few: entries
 entry_many: entries
 
-# sessions and story arcs
 session_label: "Session {n}"
 sessions_range: "Sessions {from}–{to}"
 other_sessions: Other sessions
@@ -28,11 +24,9 @@ session_date_label: Date
 latest_session: Latest session
 read_recap: Read the recap →
 
-# home page defaults
 home_party: The party
 home_sections: Sections
 
-# folder pages, people
 other_group: Other
 sections_nav: Sections
 section_id_prefix: group-
@@ -49,7 +43,6 @@ search_folder: Search this folder…
 search_people: "Search: name, epithet, description…"
 catalog_top_group: Party and factions
 
-# the metadata table and the session package listed in it
 metadata: Metadata
 asset_transcripts: Transcripts
 asset_chat_logs: Chat logs
