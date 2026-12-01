@@ -1,8 +1,3 @@
-# Interface strings of the shared Quartz components, Polish. `rpg-tools site sync` copies the
-# campaign language's table into the wiki's site.json. {name} placeholders are filled in by
-# util/site.ts; keys ending in _regex are regular expressions, *_prefix go into HTML ids.
-
-# plural nouns: <noun>_one (1), _few (2-4, 22-24...), _many (5+, 12-14)
 session_one: sesja
 session_few: sesje
 session_many: sesji
@@ -19,24 +14,19 @@ entry_one: wpis
 entry_few: wpisy
 entry_many: wpisów
 
-# sessions and story arcs
 session_label: "Sesja {n}"
 sessions_range: "Sesje {from}–{to}"
 other_sessions: Pozostałe sesje
 arcs_nav: Łuki fabularne
 arc_id_prefix: luk-
-# the word before the numbers in an arc heading "### Name (Sesje 1-10)"
 arc_sessions_regex: "Sesj[aei]"
-# the label of the date line under a session's title ("**Data:** 1.2.2026")
 session_date_label: Data
 latest_session: Ostatnia sesja
 read_recap: Czytaj kronikę →
 
-# home page defaults (a wiki sets its own headings in quartz.layout.ts)
 home_party: Drużyna
 home_sections: Działy
 
-# folder pages, people
 other_group: Pozostałe
 sections_nav: Sekcje
 section_id_prefix: grupa-
@@ -53,7 +43,6 @@ search_folder: Szukaj w tym folderze…
 search_people: "Szukaj: imię, przydomek, opis…"
 catalog_top_group: Bohaterowie i frakcje
 
-# the Metadane table and the session package listed in it (rpgnotes' file names)
 metadata: Metadane
 asset_transcripts: Transkrypty
 asset_chat_logs: Logi czatu
