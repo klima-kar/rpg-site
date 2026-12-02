@@ -48,7 +48,14 @@ rpg-tools site sync             # copy core + shared into the wiki repo, write s
 rpg-tools site sync --check     # exit 1 when a sync would change anything (or files were edited)
 rpg-tools site sync --dry-run   # show what it would do
 rpg-tools site sync --force     # overwrite files edited in the wiki
+rpg-tools site sync --pr        # on a new site-sync/<time> branch: commit, push, open a pull request
 ```
+
+- `--pr` is how a sync reaches the site: a branch of its own from the default branch on origin, one
+  commit ("Sync site from rpg-tools (Quartz <pin>)"), pushed, with a pull request the owner merges
+  (`rpg_campaign.publish`; it never pushes the default branch or merges). Nothing to sync: it goes back
+  to the branch it started on. When `package.json` changed, run `npm install` on that branch and commit
+  and push `package-lock.json` too (it prints this), or the wiki's PR check fails.
 
 - `.rpg-site.lock` in the wiki lists every file sync owns with its sha256. A file edited in the wiki
   since the last sync (or present but never synced) is refused, and nothing is written, until the
