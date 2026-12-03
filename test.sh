@@ -42,10 +42,32 @@ if "$ROOT/build.sh" "$wiki" --tree "$tmp/other" --check-only 2>/dev/null; then
 fi
 [[ -f $tmp/other/keep ]] || fail "a foreign --tree was cleared"
 
-echo "== refuses an --out that holds the wiki"
-if "$ROOT/build.sh" "$wiki" --tree "$tree" --out "$tmp" --check-only 2>/dev/null; then
-    fail "--out above the wiki was accepted"
-fi
+expect_refusal() {
+    local status=$1 want=$2
+    shift 2
+    local got=0
+    "$ROOT/build.sh" "$@" >/dev/null 2>"$tmp/err" || got=$?
+    [[ $got == "$status" ]] || fail "build.sh $*: exit $got, expected $status"
+    grep -qF -- "$want" "$tmp/err" || fail "build.sh $*: expected \"$want\", got: $(cat "$tmp/err")"
+}
+
+echo "== refuses an --out that would empty the wiki, the tree or rpg-site"
+real_wiki=$(realpath "$wiki")
+real_tree=$(realpath "$tree")
+real_root=$(realpath "$ROOT")
+expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out "$tmp" --check-only
+expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out / --check-only
+expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out "$wiki/content/.." --check-only
+expect_refusal 1 "--out $real_root would delete" "$wiki" --tree "$tree" --out "$ROOT" --check-only
+expect_refusal 1 "is inside $real_wiki " "$wiki" --tree "$tree" --out "$wiki/content" --check-only
+expect_refusal 1 "is inside $real_tree " "$wiki" --tree "$tree" --out "$tree/node_modules" --check-only
+expect_refusal 1 "is inside $real_root " "$wiki" --tree "$tree" --out "$ROOT/core" --check-only
+(cd "$wiki/content" && expect_refusal 1 "--out $real_wiki/content is inside $real_wiki " "$wiki" --tree "$tree" --out . --check-only)
+(cd "$wiki/content" && expect_refusal 1 "--out $real_wiki would delete $real_wiki " "$wiki" --tree "$tree" --out .. --check-only)
+
+echo "== --out or --tree without a value is a usage error"
+expect_refusal 2 "Usage: build.sh" "$wiki" --tree "$tree" --out
+expect_refusal 2 "Usage: build.sh" "$wiki" --tree
 
 echo "== Quartz tests (core with shared over it)"
 cd "$tree"

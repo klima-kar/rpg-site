@@ -72,7 +72,7 @@ name: platform
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main] # replace with the wiki's default branch (OotD: master)
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -98,18 +98,24 @@ jobs:
   as it was.
 - `refresh: true` (the nightly run) skips build and deploy when the live site's
   `rpg-site-version.json` names this rpg-site commit and this wiki commit, so a change here reaches
-  the wikis overnight, or at once with "Run workflow".
+  the wikis overnight, or at once with "Run workflow". In a public repo GitHub disables a workflow
+  with `schedule` after 60 days without activity, with no failed run to see: a dormant wiki stops
+  refreshing. Fix: "Enable workflow" in the Actions tab, then "Run workflow" (a commit in time
+  prevents it).
 - `extra-files`: files at the wiki's root copied verbatim to the site root after the build (OotD:
-  `battle.html`; Quartz would publish a `.html` file in `content/` without its extension).
+  `battle.html`; Quartz would publish a `.html` file in `content/` without its extension), separated
+  by spaces or newlines.
 - rpg-site is checked out at the commit the caller's `@main` resolved to (`job.workflow_sha`). No
   token besides `GITHUB_TOKEN`.
 
 ## CI of this repo
 
 `platform.yml`: `test.sh` (the starter theme builds the synthetic wiki, `build.sh` refuses site code
-in a wiki and a foreign `--tree`, Quartz's own tests on core with shared over it) and the platform-ci
-guards. On a pull request, job `ootd` builds the public OotD wiki with the base branch and with the
-pull request and puts `compare-builds.py`'s result in the job summary (a warning when they differ).
+in a wiki, a foreign `--tree` and an `--out` that would empty the wiki, the tree or this repo, Quartz's
+own tests on core with shared over it) and the platform-ci guards. On a pull request, job `wiki` runs
+`wiki.yml` without deploying on the synthetic wiki (`starter-wiki: true`) and job `wiki-version`
+checks that it resolved this repo and commit; job `ootd` builds the public OotD wiki with the base
+branch and with the pull request and puts `compare-builds.py`'s result in the job summary (a warning when they differ).
 
 ## A new campaign
 
