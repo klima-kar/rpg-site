@@ -142,26 +142,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every job that should run passed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Every job is needed and passed or was skipped on purpose
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          expected=(test)
-          if [[ $EVENT == pull_request ]]; then expected+=(wiki wiki-version ootd); fi
-          status=0
-          for job in "${expected[@]}"; do
-            if ! jq -e --arg job "$job" 'has($job)' <<<"$NEEDS" >/dev/null; then
-              echo "::error title=checks::$job is expected on $EVENT but missing from needs"
-              status=1
-            fi
-          done
-          while IFS=$'\t' read -r job result; do
-            echo "$job: $result"
-            if [[ $result == success ]]; then continue; fi
-            if [[ $result == skipped && " ${expected[*]} " != *" $job "* ]]; then continue; fi
-            echo "::error title=checks::$job: $result"
-            status=1
-          done < <(jq -r 'to_entries[] | [.key, .value.result] | @tsv' <<<"$NEEDS")
-          exit "$status"
+          yq -o=json '.jobs | keys' .github/workflows/platform.yml >"$RUNNER_TEMP/jobs.json"
+          printenv NEEDS >"$RUNNER_TEMP/needs.json"
+          .github/scripts/checks.py --jobs "$RUNNER_TEMP/jobs.json" --needs "$RUNNER_TEMP/needs.json" \
+            --event "$EVENT" --self "$GITHUB_JOB" --allow-skip push=wiki,wiki-version,ootd
