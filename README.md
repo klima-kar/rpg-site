@@ -47,10 +47,10 @@ frontmatter, arc headings `### Name: subtitle (Sesje 1-10)` in the campaign cont
 ## Building a wiki
 
 ```bash
-./build.sh ../OotD                       # → ../OotD/public
-./build.sh ../OotD --out /tmp/site       # another output folder
-./build.sh ../OotD --check-only          # install, typecheck, format-check the theme; no build
-./build.sh ../OotD -- --serve            # Quartz's dev server on :8080
+./build.sh ../<wiki>                     # → ../<wiki>/public
+./build.sh ../<wiki> --out /tmp/site     # another output folder
+./build.sh ../<wiki> --check-only        # install, typecheck, format-check the theme; no build
+./build.sh ../<wiki> -- --serve          # Quartz's dev server on :8080
 ```
 
 `build.sh` lays out the build tree (`.work/tree`, or `--tree DIR` / `$RPG_SITE_TREE`), runs `npm ci`
@@ -60,7 +60,7 @@ upstream at the pinned commit (checked against its sha256, cached in `~/.cache/r
 `quartz build -d <wiki>/content`. Page dates still come from the wiki's git history.
 
 Locally the code runs in containers: `platform test` runs `test.sh`, `platform up` previews the
-synthetic wiki in `tests/wiki` with the starter theme (`WIKI=../OotD platform up` previews another
+synthetic wiki in `tests/wiki` with the starter theme (`WIKI=../<wiki> platform up` previews another
 wiki).
 
 ## A wiki's workflow
@@ -114,14 +114,17 @@ jobs:
 in a wiki, a foreign `--tree` and an `--out` that would empty the wiki, the tree or this repo, Quartz's
 own tests on core with shared over it) and the platform-ci guards. On a pull request, job `wiki` runs
 `wiki.yml` without deploying on the synthetic wiki (`starter-wiki: true`) and job `wiki-version`
-checks that it resolved this repo and commit; job `ootd` builds the public OotD wiki with the base
-branch and with the pull request and puts `compare-builds.py`'s result in the job summary (a warning when they differ).
+checks that it resolved this repo and commit; job `wikis` builds every public wiki listed in
+[`.github/wikis.json`](.github/wikis.json) (`name`, `repository`, `ref`, optional `extra-files`; one line
+per wiki, checked by job `wiki-list`) with the base branch and with the pull request and puts
+`compare-builds.py`'s result, headed by the wiki's name, in the job summary (a warning when they differ).
 
 ## A new campaign
 
 `theme/` is the starter theme `rpg-tools new-campaign` gives a new wiki: `quartz.config.ts` and
 `quartz.layout.ts` with `@@NAME@@`, `@@LOCALE@@`, `@@BASE_HOST@@`, `@@HOME_PARTY@@`,
-`@@HOME_SECTIONS@@` to fill, and the two scss files (OotD's look).
+`@@HOME_SECTIONS@@` to fill, and the two scss files. A public wiki joins the build comparison with one
+line in `.github/wikis.json`.
 
 ## Bumping upstream Quartz
 
@@ -133,7 +136,7 @@ branch and with the pull request and puts `compare-builds.py`'s result in the jo
    refresh the lock in `core/` (`npm install`), update `UPSTREAM` (commit and `emojimap-sha256`).
 3. For every upstream change to a file that `shared/` replaces
    (`git diff <old>..<new> --name-only` against `find shared -type f`), apply it to the `shared/` copy.
-4. The pull request's `ootd` job shows what the bump changes in OotD's built site.
+4. The pull request's `wikis` job shows what the bump changes in each listed wiki's built site.
 
 ## Comparing builds
 

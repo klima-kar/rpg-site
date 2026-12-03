@@ -9,7 +9,7 @@ komponenty i poprawki, `i18n/`, motyw startowy `theme/`), skrypt `build.sh` i re
 
 ```bash
 platform test                      # test.sh w kontenerze: build motywu startowego na syntetycznej wiki + testy Quartza
-platform up                        # podgląd syntetycznej wiki (tests/wiki + theme/); WIKI=../OotD platform up = inna wiki
+platform up                        # podgląd syntetycznej wiki (tests/wiki + theme/); WIKI=../<wiki> platform up = inna wiki
 ./build.sh <wiki> [--out DIR]      # build wiki (w kontenerze, jak compose.dev.yml: node 22)
 python3 compare-builds.py A B      # dwa buildy identyczne bajt w bajt (poza numerami explorer-N)?
 ```
@@ -21,8 +21,8 @@ python3 compare-builds.py A B      # dwa buildy identyczne bajt w bajt (poza num
 - **`core/` to upstream:** kod w `core/quartz/` zostaje dosłowną kopią commita z `UPSTREAM`; zmiany idą do
   `shared/` (plik o tej samej ścieżce wygrywa). Bump upstream: `README.md` › Bumping upstream Quartz.
 - **Zależności:** jeden lock `core/package-lock.json` dla wszystkich wiki; zmiana zależności to osobny PR
-  z porównaniem buildu OotD (job `ootd` w CI pokazuje różnicę w podsumowaniu).
-- **Zmiana wyglądu lub treści strony OotD** (różnica w jobie `ootd`) musi być zamierzona i opisana w PR.
+  z porównaniem buildów wiki z `.github/wikis.json` (job `wikis` w CI pokazuje różnicę w podsumowaniu).
+- **Zmiana wyglądu lub treści strony wiki** (różnica w jobie `wikis`) musi być zamierzona i opisana w PR.
 - `wiki.yml` wołają wiki z `@main`: zmiana wejść lub uprawnień wymaga poprawki wywołujących (wiki i szablonu
   `new-campaign` w rpg-tools) w tym samym cyklu. Żadnych tokenów poza `GITHUB_TOKEN`.
 - Kod, nazwy i komentarze po angielsku; komentarze tylko `WHY:`, `TODO(#N)` i dyrektywy narzędzi.
