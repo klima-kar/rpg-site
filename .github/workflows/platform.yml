@@ -69,10 +69,48 @@ jobs:
             exit 1
           fi
 
-  ootd:
+  wiki-list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      wikis: ${{ steps.list.outputs.wikis }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: The public wikis built against every pull request
+        id: list
+        run: |
+          set -euo pipefail
+          wikis=$(jq -ec '
+            if type == "array" and length > 0
+              and all(.[]; type == "object"
+                and (keys - ["name", "repository", "ref", "extra-files"] | length == 0)
+                and (.name | type == "string" and test("^[A-Za-z0-9_.-]+$"))
+                and (.repository | type == "string" and test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))
+                and (.ref | type == "string" and length > 0)
+                and ((."extra-files" // "") | type == "string"))
+              and (map(.name) | length == (unique | length))
+            then . else error("expected a non-empty list of {name, repository, ref, extra-files?} with unique names") end
+          ' .github/wikis.json)
+          echo "wikis=$wikis" >>"$GITHUB_OUTPUT"
+          jq -r '.[] | "\(.name): \(.repository)@\(.ref)"' <<<"$wikis"
+
+  wikis:
     if: github.event_name == 'pull_request'
+    needs: wiki-list
+    name: wikis (${{ matrix.wiki.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        wiki: ${{ fromJSON(needs.wiki-list.outputs.wikis) }}
+    env:
+      WIKI_NAME: ${{ matrix.wiki.name }}
+      EXTRA_FILES: ${{ matrix.wiki.extra-files }}
     steps:
       - name: Checkout this pull request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,31 +125,48 @@ jobs:
           path: base
           persist-credentials: false
 
-      - name: Checkout OotD
+      - name: Checkout the wiki
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: klima-kar/OotD
+          repository: ${{ matrix.wiki.repository }}
+          ref: ${{ matrix.wiki.ref }}
           fetch-depth: 0 # WHY: Quartz takes page dates from the wiki's git history.
-          path: ootd
+          path: wiki
           persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
-      - name: Build OotD with the base branch
+      - name: Build the wiki with the base branch
         id: base
         run: |
           set -euo pipefail
           if [[ ! -x base/build.sh ]]; then
-            echo "::notice title=ootd::the base branch has no build.sh - nothing to compare with"
+            echo "::notice title=$WIKI_NAME::the base branch has no build.sh - nothing to compare with"
             exit 0
           fi
-          base/build.sh ootd --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/before" --ignore-site-code
+          base/build.sh wiki --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/before" --ignore-site-code
           echo "built=true" >>"$GITHUB_OUTPUT"
 
-      - name: Build OotD with this pull request
-        run: pr/build.sh ootd --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/after" --ignore-site-code
+      - name: Build the wiki with this pull request
+        run: pr/build.sh wiki --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/after" --ignore-site-code
+
+      - name: Extra files
+        run: |
+          set -euo pipefail
+          read -r -d '' -a extra <<<"$EXTRA_FILES" || true
+          for file in "${extra[@]}"; do
+            src=wiki/$file
+            if [[ $file == */* || $file == .* || ! -f $src || -L $src ]]; then
+              echo "::error title=$WIKI_NAME::extra-files: $file is not a file at the wiki's root"
+              exit 1
+            fi
+            for out in "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"; do
+              [[ ! -d $out ]] || cp "$src" "$out/$file"
+            done
+            echo "extra file: $file"
+          done
 
       - name: Compare the builds
         if: steps.base.outputs.built == 'true'
@@ -122,9 +177,9 @@ jobs:
           cat "$RUNNER_TEMP/compare.txt"
           {
             if [[ $status == 0 ]]; then
-              echo "### OotD: the built site is unchanged by this pull request"
+              echo "### $WIKI_NAME: the built site is unchanged by this pull request"
             else
-              echo "### OotD: this pull request changes the built site"
+              echo "### $WIKI_NAME: this pull request changes the built site"
             fi
             echo
             echo '```'
@@ -133,12 +188,12 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
           if [[ $status != 0 ]]; then
-            echo "::warning title=ootd::the OotD site built with this pull request differs from the base branch's (see the job summary)"
+            echo "::warning title=$WIKI_NAME::the $WIKI_NAME site built with this pull request differs from the base branch's (see the job summary)"
           fi
 
   checks:
     if: always()
-    needs: [test, wiki, wiki-version, ootd]
+    needs: [test, wiki, wiki-version, wiki-list, wikis]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -156,4 +211,4 @@ jobs:
           yq -o=json '.jobs | keys' .github/workflows/platform.yml >"$RUNNER_TEMP/jobs.json"
           printenv NEEDS >"$RUNNER_TEMP/needs.json"
           .github/scripts/checks.py --jobs "$RUNNER_TEMP/jobs.json" --needs "$RUNNER_TEMP/needs.json" \
-            --event "$EVENT" --self "$GITHUB_JOB" --allow-skip push=wiki,wiki-version,ootd
+            --event "$EVENT" --self "$GITHUB_JOB" --allow-skip push=wiki,wiki-version,wikis
