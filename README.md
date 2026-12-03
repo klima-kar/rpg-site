@@ -30,13 +30,15 @@ The shared layer:
 - components: `FrontmatterTable`, `HomePage` (structure), `pages/CardFolderContent` (card folder
   pages, sessions grouped by story arc), `RelatedPeople`, `PeopleCatalog`, the helpers in
   `components/rpg/` and the card filter `scripts/cardFilter.inline.ts`
-- `util/site.ts`: reads `site.json`
+- `util/site.ts`: reads `site.json` and the interface strings
 
 **`site.json`** (wiki root, written by `rpg-tools site sync` from the campaign manifest): the
-campaign's language, the layout's folder names (sessions, people, party, factions, NPCs, locations,
-items, session assets, the session word, the campaign context file, `home_sections`) and the interface
-strings from `i18n/<language>.yaml`. The shared code takes folder names, labels and the words its
-regexes look for from there.
+campaign's language and the layout's folder names (sessions, people, party, factions, NPCs, locations,
+items, session assets, the session word, the campaign context file, `home_sections`). The interface
+strings come from `i18n/<language>.yaml` here (`build.sh` copies `i18n/` into the build tree); an
+optional `strings` map in `site.json` overrides single keys. A string in neither fails the build. The
+shared code takes folder names, labels and the words its regexes look for from there; a new `t()` key
+or `plural()` noun goes into every `i18n/*.yaml` (`util/siteStrings.test.ts` checks it).
 
 Still OotD-flavoured in the shared code (changing them would change OotD's built site): the `ootd-`
 CSS class prefix and `data-ootd-*` attributes (the theme scss styles them), the Polish "N z M" count
@@ -110,7 +112,8 @@ jobs:
 
 ## CI of this repo
 
-`platform.yml`: `test.sh` (the starter theme builds the synthetic wiki, `build.sh` refuses site code
+`platform.yml`: `test.sh` (the starter theme builds the synthetic wiki, its strings from `i18n/` with
+an override from `site.json`, a string in neither fails the build, `build.sh` refuses site code
 in a wiki, a foreign `--tree` and an `--out` that would empty the wiki, the tree or this repo, Quartz's
 own tests on core with shared over it) and the platform-ci guards. On a pull request, job `wiki` runs
 `wiki.yml` without deploying on the synthetic wiki (`starter-wiki: true`) and job `wiki-version`

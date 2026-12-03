@@ -12,8 +12,8 @@ usage() {
     cat <<'EOF'
 Usage: build.sh WIKI [--out DIR] [--tree DIR] [--check-only] [--ignore-site-code] [-- QUARTZ_ARGS...]
 
-Builds a campaign wiki with this repo's Quartz: core/, then shared/, then the wiki's theme
-(quartz.config.ts, quartz.layout.ts, site.json, quartz/components/styles/theme.scss,
+Builds a campaign wiki with this repo's Quartz: core/, then shared/ and i18n/, then the wiki's
+theme (quartz.config.ts, quartz.layout.ts, site.json, quartz/components/styles/theme.scss,
 quartz/styles/custom.scss, quartz/static/), with the content from WIKI/content.
 
   --out DIR      output folder (default: WIKI/public)
@@ -162,6 +162,7 @@ lay_out_tree() {
     clear_tree -not -name node_modules
     tar -C "$ROOT/core" --exclude=./node_modules -cf - . | tar -C "$tree" -xf -
     cp -r "$ROOT/shared/." "$tree/"
+    cp -r "$ROOT/i18n" "$tree/i18n"
     for rel in "${theme[@]}"; do
         mkdir -p "$tree/$(dirname "$rel")"
         cp "$wiki/$rel" "$tree/$rel"
