@@ -1,0 +1,60 @@
+session_one: session
+session_few: sessions
+session_many: sessions
+person_one: character
+person_few: characters
+person_many: characters
+place_one: place
+place_few: places
+place_many: places
+item_one: item
+item_few: items
+item_many: items
+entry_one: entry
+entry_few: entries
+entry_many: entries
+
+session_label: "Session {n}"
+sessions_range: "Sessions {from}–{to}"
+other_sessions: Other sessions
+arcs_nav: Story arcs
+arc_id_prefix: arc-
+arc_sessions_regex: "Sessions?"
+session_date_label: Date
+latest_session: Latest session
+read_recap: Read the recap →
+
+home_party: The party
+home_sections: Sections
+
+other_group: Other
+sections_nav: Sections
+section_id_prefix: group-
+group_tag_prefix: "group:"
+people_heading: Characters
+people_folder_link: "Characters folder: {name} →"
+see_also: "See also:"
+kind_faction: faction
+kind_place: place
+also_here: Also here
+open_folder: Open →
+search_section: Search this section…
+search_folder: Search this folder…
+search_people: "Search: name, epithet, description…"
+catalog_top_group: Party and factions
+
+metadata: Metadata
+asset_transcripts: Transcripts
+asset_chat_logs: Chat logs
+asset_data: Data
+asset_images: Images
+asset_prompts: Prompts
+asset_other: Other
+asset_transcript_txt: Transcript (txt)
+asset_transcript_json: Transcript (json)
+asset_transcript_enriched: Enriched transcript
+asset_chat_log: Chat log
+asset_chat_events_json: Chat events (json)
+asset_chat_events_txt: Chat events (txt)
+asset_quotes: Quotes
+asset_visual_log: Visual log
