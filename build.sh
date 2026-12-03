@@ -35,8 +35,8 @@ die() {
 wiki="" out="" tree="${RPG_SITE_TREE:-$ROOT/.work/tree}" check_only=false ignore_site_code=false quartz_args=()
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --out) out=$2; shift 2 ;;
-        --tree) tree=$2; shift 2 ;;
+        --out) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; out=$2; shift 2 ;;
+        --tree) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; tree=$2; shift 2 ;;
         --check-only) check_only=true; shift ;;
         --ignore-site-code) ignore_site_code=true; shift ;;
         -h | --help) usage; exit 0 ;;
@@ -49,20 +49,38 @@ done
 [[ -d $wiki/content ]] || die "$wiki/content is missing"
 wiki=$(cd "$wiki" && pwd)
 out=${out:-$wiki/public}
-mkdir -p "$tree" "$(dirname "$out")"
+mkdir -p "$tree"
 tree=$(cd "$tree" && pwd)
-out=$(cd "$(dirname "$out")" && pwd)/$(basename "$out")
+out=$(realpath -m -- "$out")
 
 upstream_field() { sed -n "s/^$1: *//p" "$ROOT/UPSTREAM"; }
+
+is_within() {
+    [[ $2 == / || $1 == "$2" || $1 == "$2"/* ]]
+}
+
+check_out() {
+    local dir protected=()
+    for dir in "$wiki" "$tree" "$ROOT"; do
+        protected+=("$(realpath -m -- "$dir")")
+    done
+    for dir in "${protected[@]}"; do
+        if is_within "$dir" "$out"; then
+            die "--out $out would delete $dir (quartz build empties it)"
+        fi
+    done
+    [[ $out != "${protected[0]}/public" ]] || return 0
+    for dir in "${protected[@]}"; do
+        if is_within "$out" "$dir"; then
+            die "--out $out is inside $dir (quartz build empties it)"
+        fi
+    done
+}
 
 check_tree() {
     case "$wiki/" in "$tree/"*) die "--tree $tree holds the wiki" ;; esac
     case "$ROOT/" in "$tree/"*) die "--tree $tree holds rpg-site" ;; esac
     case "$tree/" in "$wiki/content/"*) die "--tree $tree is inside the wiki's content" ;; esac
-    local dir
-    for dir in "$wiki" "$tree" "$ROOT"; do
-        case "$dir/" in "$out/"*) die "--out $out would delete $dir (quartz build empties it)" ;; esac
-    done
     if [[ ! -f $tree/$TREE_MARK && -n $(ls -A "$tree") ]]; then
         die "--tree $tree is not empty and not a build tree"
     fi
@@ -121,16 +139,20 @@ install_deps() {
 }
 
 emojimap() {
-    local pin sha cache
+    local pin sha cache part
     pin=$(upstream_field commit)
     sha=$(upstream_field emojimap-sha256)
     cache=${XDG_CACHE_HOME:-$HOME/.cache}/rpg-site/emojimap-$pin.json
     if [[ ! -f $cache ]] || ! echo "$sha  $cache" | sha256sum --quiet -c - 2>/dev/null; then
+        part=$cache.part.$$
         mkdir -p "$(dirname "$cache")"
-        curl -fsSL --retry 3 -o "$cache.part" \
+        curl -fsSL --retry 3 -o "$part" \
             "https://raw.githubusercontent.com/jackyzha0/quartz/$pin/$EMOJIMAP"
-        echo "$sha  $cache.part" | sha256sum --quiet -c - || die "$EMOJIMAP from upstream $pin: sha256 mismatch"
-        mv "$cache.part" "$cache"
+        if ! echo "$sha  $part" | sha256sum --quiet -c -; then
+            rm -f "$part"
+            die "$EMOJIMAP from upstream $pin: sha256 mismatch"
+        fi
+        mv "$part" "$cache"
     fi
     cp "$cache" "$tree/$EMOJIMAP"
 }
@@ -148,6 +170,7 @@ lay_out_tree() {
 }
 
 check_tree
+check_out
 check_theme
 check_no_site_code
 mapfile -t theme < <(theme_files)
@@ -161,5 +184,6 @@ echo "format check: the wiki's theme"
 if [[ $check_only == true ]]; then
     exit 0
 fi
+mkdir -p "$(dirname "$out")"
 cd "$tree"
 node quartz/bootstrap-cli.mjs build -d "$wiki/content" -o "$out" "${quartz_args[@]}"

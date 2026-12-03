@@ -12,13 +12,24 @@ on:
         type: boolean
         default: false
       extra-files:
-        description: 'wiki files copied verbatim to the site root after the build, separated by spaces (e.g. "battle.html")'
+        description: 'wiki files copied verbatim to the site root after the build, separated by spaces or newlines (e.g. "battle.html")'
         type: string
         default: ""
       node-version:
         description: Node.js version for the build
         type: string
         default: "22"
+      starter-wiki:
+        description: rpg-site CI only - build the synthetic wiki (tests/wiki with the starter theme) instead of the caller's
+        type: boolean
+        default: false
+    outputs:
+      rpg-site-repository:
+        description: the rpg-site repository the site was built with
+        value: ${{ jobs.build.outputs.rpg-site-repository }}
+      rpg-site-sha:
+        description: the rpg-site commit the site was built with
+        value: ${{ jobs.build.outputs.rpg-site-sha }}
 
 permissions:
   contents: read
@@ -32,6 +43,8 @@ jobs:
       pages: read
     outputs:
       skip: ${{ steps.refresh.outputs.skip }}
+      rpg-site-repository: ${{ steps.version.outputs.repository }}
+      rpg-site-sha: ${{ steps.version.outputs.sha }}
     steps:
       - name: Checkout the wiki
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,7 +94,11 @@ jobs:
         uses: klima-kar/platform-ci/actions/guards@main
 
       - name: Checkout rpg-site
-        if: ${{ !cancelled() && steps.version.outcome == 'success' && steps.refresh.outputs.skip != 'true' }}
+        id: checkout-site
+        if: >-
+          ${{ !cancelled() && steps.version.outcome == 'success'
+          && (steps.refresh.outcome == 'success' || steps.refresh.outcome == 'skipped')
+          && steps.refresh.outputs.skip != 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.version.outputs.repository }}
@@ -90,34 +107,42 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node
-        if: ${{ !cancelled() && steps.version.outcome == 'success' && steps.refresh.outputs.skip != 'true' }}
+        id: setup-node
+        if: ${{ !cancelled() && steps.checkout-site.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Build
         id: build
-        if: ${{ !cancelled() && steps.version.outcome == 'success' && steps.refresh.outputs.skip != 'true' }}
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         env:
           SITE_SHA: ${{ steps.version.outputs.sha }}
           EXTRA_FILES: ${{ inputs.extra-files }}
+          STARTER_WIKI: ${{ inputs.starter-wiki }}
         run: |
           set -euo pipefail
           # WHY: Quartz embeds the build tree's absolute path in inline CSS source maps; building in the
           # workspace, where wikis built in-repo before, keeps their output byte-identical.
           mv .rpg-site "$RUNNER_TEMP/rpg-site"
-          mkdir "$RUNNER_TEMP/wiki"
+          wiki=$RUNNER_TEMP/wiki
+          mkdir "$wiki"
           shopt -s dotglob
-          mv ./* "$RUNNER_TEMP/wiki/"
-          "$RUNNER_TEMP/rpg-site/build.sh" "$RUNNER_TEMP/wiki" --tree . --out "$RUNNER_TEMP/public"
-          read -r -a extra <<<"$EXTRA_FILES"
+          mv ./* "$wiki/"
+          if [[ $STARTER_WIKI == true ]]; then
+            wiki=$RUNNER_TEMP/starter-wiki
+            "$RUNNER_TEMP/rpg-site/tests/starter-wiki.sh" "$wiki"
+          fi
+          "$RUNNER_TEMP/rpg-site/build.sh" "$wiki" --tree . --out "$RUNNER_TEMP/public"
+          read -r -d '' -a extra <<<"$EXTRA_FILES" || true
           for file in "${extra[@]}"; do
-            src=$RUNNER_TEMP/wiki/$file
+            src=$wiki/$file
             if [[ $file == */* || $file == .* || ! -f $src || -L $src ]]; then
               echo "::error title=wiki::extra-files: $file is not a file at the wiki's root"
               exit 1
             fi
             cp "$src" "$RUNNER_TEMP/public/$file"
+            echo "extra file: $file"
           done
           jq -n --arg site "$SITE_SHA" --arg wiki "$GITHUB_SHA" '{rpg_site: $site, wiki: $wiki}' \
             >"$RUNNER_TEMP/public/rpg-site-version.json"
@@ -133,6 +158,9 @@ jobs:
     if: inputs.deploy && github.event_name != 'pull_request' && needs.build.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write

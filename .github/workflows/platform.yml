@@ -35,6 +35,40 @@ jobs:
         if: ${{ !cancelled() }}
         uses: klima-kar/platform-ci/actions/guards@main
 
+  wiki:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/wiki.yml
+    with:
+      deploy: false
+      starter-wiki: true
+      extra-files: |
+        site.json
+        quartz.config.ts
+    # WHY: GitHub checks the permissions of every job in the called workflow, the skipped deploy job included.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  wiki-version:
+    needs: wiki
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: wiki.yml resolved this commit of rpg-site
+        env:
+          GOT_REPO: ${{ needs.wiki.outputs.rpg-site-repository }}
+          GOT_SHA: ${{ needs.wiki.outputs.rpg-site-sha }}
+          WANT_REPO: ${{ github.repository }}
+          WANT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          echo "wiki.yml rpg-site version: $GOT_REPO@$GOT_SHA (expected $WANT_REPO@$WANT_SHA)"
+          if [[ $GOT_REPO != "$WANT_REPO" || $GOT_SHA != "$WANT_SHA" ]]; then
+            echo "::error title=wiki::wiki.yml resolved rpg-site as '$GOT_REPO@$GOT_SHA', expected '$WANT_REPO@$WANT_SHA'"
+            exit 1
+          fi
+
   ootd:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -95,6 +129,7 @@ jobs:
             echo
             echo '```'
             head -c 60000 "$RUNNER_TEMP/compare.txt"
+            echo
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
           if [[ $status != 0 ]]; then

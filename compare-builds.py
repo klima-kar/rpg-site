@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare two Quartz builds (output folders) file by file: the site acceptance test.
 
-    python3 site/compare-builds.py <before> <after> [--show N]
+    python3 compare-builds.py <before> <after> [--show N]
 
 Every file must be byte-identical, with one proven-harmless exception: Quartz numbers the
 Explorer's DOM ids (`explorer-17`) with a module-level counter that depends on which worker
@@ -9,7 +9,7 @@ renders which page, so two builds of the same input differ there. Such a file co
 identical when it is identical after renumbering its explorer ids in order of appearance
 (each page's ids keep pointing at the same elements: id= and aria-controls= stay paired).
 
-Exit 0 when the trees match under that rule, 1 otherwise. Prints the counts per extension.
+Exit 0 when the trees match under that rule, 1 otherwise, 2 when a folder is missing. Prints the counts per extension.
 """
 
 from __future__ import annotations
@@ -51,6 +51,9 @@ def main() -> int:
     ap.add_argument("after", type=Path)
     ap.add_argument("--show", type=int, default=5, help="print the first difference of N files")
     args = ap.parse_args()
+    for folder in (args.before, args.after):
+        if not folder.is_dir():
+            ap.error(f"{folder} is not a directory")
 
     a, b = files(args.before), files(args.after)
     only_a, only_b = sorted(set(a) - set(b)), sorted(set(b) - set(a))
