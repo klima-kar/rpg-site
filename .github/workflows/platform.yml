@@ -135,3 +135,25 @@ jobs:
           if [[ $status != 0 ]]; then
             echo "::warning title=ootd::the OotD site built with this pull request differs from the base branch's (see the job summary)"
           fi
+
+  checks:
+    if: always()
+    needs: [test, wiki, wiki-version, ootd]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Every job is needed and passed or was skipped on purpose
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          yq -o=json '.jobs | keys' .github/workflows/platform.yml >"$RUNNER_TEMP/jobs.json"
+          printenv NEEDS >"$RUNNER_TEMP/needs.json"
+          .github/scripts/checks.py --jobs "$RUNNER_TEMP/jobs.json" --needs "$RUNNER_TEMP/needs.json" \
+            --event "$EVENT" --self "$GITHUB_JOB" --allow-skip push=wiki,wiki-version,ootd
