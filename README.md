@@ -126,7 +126,7 @@ branch and with the pull request and puts `compare-builds.py`'s result in the jo
 ## Bumping upstream Quartz
 
 1. In a clone of `jackyzha0/quartz` (branch `v4`): `git diff <old>..<new> --stat -- quartz package.json`.
-   Keep the ranges in `UPSTREAM` when they are newer than upstream's.
+   Keep the ranges and `overrides` listed in `UPSTREAM` when they are newer than upstream's.
 2. Replace `core/` with the new commit's files:
    `git archive <new> quartz tsconfig.json globals.d.ts index.d.ts package.json | tar -C core -xf -`
    after `rm -r core/*` (keep `core/package-lock.json`), then `rm core/quartz/util/emojimap.json`;
