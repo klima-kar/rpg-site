@@ -1,0 +1,131 @@
+name: wiki
+
+on:
+  workflow_call:
+    inputs:
+      deploy:
+        description: deploy the built site to the caller's GitHub Pages (pull requests only build)
+        type: boolean
+        default: true
+      refresh:
+        description: nightly refresh - skip build and deploy when the live site was built from this rpg-site and wiki commit
+        type: boolean
+        default: false
+      node-version:
+        description: Node.js version for the build
+        type: string
+        default: "22"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      skip: ${{ steps.refresh.outputs.skip }}
+    steps:
+      - name: Checkout the wiki
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # WHY: Quartz takes page dates from the wiki's git history.
+          persist-credentials: false
+
+      - name: rpg-site version
+        id: version
+        env:
+          SITE_REPO: ${{ job.workflow_repository }}
+          SITE_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! $SITE_SHA =~ ^[0-9a-f]{40}$ || -z $SITE_REPO ]]; then
+            echo "::error title=wiki::job.workflow_sha/job.workflow_repository are empty (runner older than 2.334.0?)"
+            exit 1
+          fi
+          {
+            echo "repository=$SITE_REPO"
+            echo "sha=$SITE_SHA"
+          } >>"$GITHUB_OUTPUT"
+          echo "rpg-site: $SITE_REPO@$SITE_SHA, wiki: $GITHUB_REPOSITORY@$GITHUB_SHA"
+
+      - name: Is the live site current?
+        id: refresh
+        if: inputs.refresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_SHA: ${{ steps.version.outputs.sha }}
+        run: |
+          set -euo pipefail
+          want=$(jq -cn --arg site "$SITE_SHA" --arg wiki "$GITHUB_SHA" '{rpg_site: $site, wiki: $wiki}')
+          url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url 2>/dev/null || true)
+          live=""
+          if [[ -n $url ]]; then
+            live=$(curl -fsSL --retry 2 "${url%/}/rpg-site-version.json" 2>/dev/null | jq -c '{rpg_site, wiki}' 2>/dev/null || true)
+          fi
+          echo "live: ${live:-unknown}, this run: $want"
+          if [[ $live == "$want" ]]; then
+            echo "skip=true" >>"$GITHUB_OUTPUT"
+            echo "### wiki: the live site is current (rpg-site ${SITE_SHA:0:7}, wiki ${GITHUB_SHA:0:7}), nothing built" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Guards
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: klima-kar/platform-ci/actions/guards@main
+
+      - name: Checkout rpg-site
+        if: ${{ !cancelled() && steps.version.outcome == 'success' && steps.refresh.outputs.skip != 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.version.outputs.repository }}
+          ref: ${{ steps.version.outputs.sha }}
+          path: .rpg-site
+          persist-credentials: false
+
+      - name: Setup Node
+        if: ${{ !cancelled() && steps.version.outcome == 'success' && steps.refresh.outputs.skip != 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Build
+        id: build
+        if: ${{ !cancelled() && steps.version.outcome == 'success' && steps.refresh.outputs.skip != 'true' }}
+        env:
+          SITE_SHA: ${{ steps.version.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # WHY: Quartz embeds the build tree's absolute path in inline CSS source maps; building in the
+          # workspace, where wikis built in-repo before, keeps their output byte-identical.
+          mv .rpg-site "$RUNNER_TEMP/rpg-site"
+          mkdir "$RUNNER_TEMP/wiki"
+          shopt -s dotglob
+          mv ./* "$RUNNER_TEMP/wiki/"
+          "$RUNNER_TEMP/rpg-site/build.sh" "$RUNNER_TEMP/wiki" --tree . --out "$RUNNER_TEMP/public"
+          jq -n --arg site "$SITE_SHA" --arg wiki "$GITHUB_SHA" '{rpg_site: $site, wiki: $wiki}' \
+            >"$RUNNER_TEMP/public/rpg-site-version.json"
+
+      - name: Upload the Pages artifact
+        if: inputs.deploy && github.event_name != 'pull_request' && steps.build.outcome == 'success'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/public
+
+  deploy:
+    needs: build
+    if: inputs.deploy && github.event_name != 'pull_request' && needs.build.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
