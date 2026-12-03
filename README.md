@@ -99,6 +99,8 @@ jobs:
 - `refresh: true` (the nightly run) skips build and deploy when the live site's
   `rpg-site-version.json` names this rpg-site commit and this wiki commit, so a change here reaches
   the wikis overnight, or at once with "Run workflow".
+- `extra-files`: files at the wiki's root copied verbatim to the site root after the build (OotD:
+  `battle.html`; Quartz would publish a `.html` file in `content/` without its extension).
 - rpg-site is checked out at the commit the caller's `@main` resolved to (`job.workflow_sha`). No
   token besides `GITHUB_TOKEN`.
 

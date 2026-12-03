@@ -11,6 +11,10 @@ on:
         description: nightly refresh - skip build and deploy when the live site was built from this rpg-site and wiki commit
         type: boolean
         default: false
+      extra-files:
+        description: 'wiki files copied verbatim to the site root after the build, separated by spaces (e.g. "battle.html")'
+        type: string
+        default: ""
       node-version:
         description: Node.js version for the build
         type: string
@@ -96,6 +100,7 @@ jobs:
         if: ${{ !cancelled() && steps.version.outcome == 'success' && steps.refresh.outputs.skip != 'true' }}
         env:
           SITE_SHA: ${{ steps.version.outputs.sha }}
+          EXTRA_FILES: ${{ inputs.extra-files }}
         run: |
           set -euo pipefail
           # WHY: Quartz embeds the build tree's absolute path in inline CSS source maps; building in the
@@ -105,6 +110,15 @@ jobs:
           shopt -s dotglob
           mv ./* "$RUNNER_TEMP/wiki/"
           "$RUNNER_TEMP/rpg-site/build.sh" "$RUNNER_TEMP/wiki" --tree . --out "$RUNNER_TEMP/public"
+          read -r -a extra <<<"$EXTRA_FILES"
+          for file in "${extra[@]}"; do
+            src=$RUNNER_TEMP/wiki/$file
+            if [[ $file == */* || $file == .* || ! -f $src || -L $src ]]; then
+              echo "::error title=wiki::extra-files: $file is not a file at the wiki's root"
+              exit 1
+            fi
+            cp "$src" "$RUNNER_TEMP/public/$file"
+          done
           jq -n --arg site "$SITE_SHA" --arg wiki "$GITHUB_SHA" '{rpg_site: $site, wiki: $wiki}' \
             >"$RUNNER_TEMP/public/rpg-site-version.json"
 

@@ -42,6 +42,11 @@ if "$ROOT/build.sh" "$wiki" --tree "$tmp/other" --check-only 2>/dev/null; then
 fi
 [[ -f $tmp/other/keep ]] || fail "a foreign --tree was cleared"
 
+echo "== refuses an --out that holds the wiki"
+if "$ROOT/build.sh" "$wiki" --tree "$tree" --out "$tmp" --check-only 2>/dev/null; then
+    fail "--out above the wiki was accepted"
+fi
+
 echo "== Quartz tests (core with shared over it)"
 cd "$tree"
 mapfile -t tests < <(find quartz -name '*.test.ts' | LC_ALL=C sort)

@@ -20,7 +20,7 @@ services:
         set -e
         wiki=/wiki
         if [[ ! -f /wiki/quartz.config.ts ]]; then wiki=/tmp/wiki; /site/tests/starter-wiki.sh "$$wiki"; fi
-        exec /site/build.sh "$$wiki" --out /tmp/public -- --serve --port 8080
+        exec /site/build.sh "$$wiki" --out /tmp/public --ignore-site-code -- --serve --port 8080
     mem_limit: 2g
 
   test:
