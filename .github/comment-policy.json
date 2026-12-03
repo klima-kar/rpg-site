@@ -1,0 +1,4 @@
+{
+  "exclude": ["node_modules/", "^core/"],
+  "jsdoc_export_dirs": ["shared/"]
+}

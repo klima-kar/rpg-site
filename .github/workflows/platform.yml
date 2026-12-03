@@ -1,0 +1,137 @@
+name: platform
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Site tests
+        env:
+          RPG_SITE_TREE: ${{ runner.temp }}/tree
+        run: ./test.sh
+
+      - name: Guards
+        if: ${{ !cancelled() }}
+        uses: klima-kar/platform-ci/actions/guards@main
+
+  wiki:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/wiki.yml
+    with:
+      deploy: false
+      starter-wiki: true
+      extra-files: |
+        site.json
+        quartz.config.ts
+    # WHY: GitHub checks the permissions of every job in the called workflow, the skipped deploy job included.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+  wiki-version:
+    needs: wiki
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: wiki.yml resolved this commit of rpg-site
+        env:
+          GOT_REPO: ${{ needs.wiki.outputs.rpg-site-repository }}
+          GOT_SHA: ${{ needs.wiki.outputs.rpg-site-sha }}
+          WANT_REPO: ${{ github.repository }}
+          WANT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          echo "wiki.yml rpg-site version: $GOT_REPO@$GOT_SHA (expected $WANT_REPO@$WANT_SHA)"
+          if [[ $GOT_REPO != "$WANT_REPO" || $GOT_SHA != "$WANT_SHA" ]]; then
+            echo "::error title=wiki::wiki.yml resolved rpg-site as '$GOT_REPO@$GOT_SHA', expected '$WANT_REPO@$WANT_SHA'"
+            exit 1
+          fi
+
+  ootd:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout this pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          persist-credentials: false
+
+      - name: Checkout the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Checkout OotD
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: klima-kar/OotD
+          fetch-depth: 0 # WHY: Quartz takes page dates from the wiki's git history.
+          path: ootd
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Build OotD with the base branch
+        id: base
+        run: |
+          set -euo pipefail
+          if [[ ! -x base/build.sh ]]; then
+            echo "::notice title=ootd::the base branch has no build.sh - nothing to compare with"
+            exit 0
+          fi
+          base/build.sh ootd --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/before" --ignore-site-code
+          echo "built=true" >>"$GITHUB_OUTPUT"
+
+      - name: Build OotD with this pull request
+        run: pr/build.sh ootd --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/after" --ignore-site-code
+
+      - name: Compare the builds
+        if: steps.base.outputs.built == 'true'
+        run: |
+          set -euo pipefail
+          status=0
+          python3 pr/compare-builds.py "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" --show 20 >"$RUNNER_TEMP/compare.txt" || status=$?
+          cat "$RUNNER_TEMP/compare.txt"
+          {
+            if [[ $status == 0 ]]; then
+              echo "### OotD: the built site is unchanged by this pull request"
+            else
+              echo "### OotD: this pull request changes the built site"
+            fi
+            echo
+            echo '```'
+            head -c 60000 "$RUNNER_TEMP/compare.txt"
+            echo
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [[ $status != 0 ]]; then
+            echo "::warning title=ootd::the OotD site built with this pull request differs from the base branch's (see the job summary)"
+          fi
