@@ -1,5 +1,6 @@
 import fs from "fs"
 import path from "path"
+import yaml from "js-yaml"
 
 export interface SiteLayout {
   sessions_dir: string
@@ -19,10 +20,11 @@ export interface SiteConfig {
   schema_version: number
   language: string
   layout: SiteLayout
-  strings: Record<string, string>
+  strings?: Record<string, string>
 }
 
 export const SITE_FILE = "site.json"
+const STRINGS_DIR = "i18n"
 
 function load(): SiteConfig {
   let raw: string
@@ -34,13 +36,31 @@ function load(): SiteConfig {
   return JSON.parse(raw) as SiteConfig
 }
 
+function loadStrings(file: string): Record<string, string> {
+  if (!fs.existsSync(file)) return {}
+  const table: unknown = yaml.load(fs.readFileSync(file, "utf-8"))
+  if (typeof table !== "object" || table === null || Array.isArray(table)) {
+    throw new Error(`${file} is not a map of interface strings`)
+  }
+  return Object.fromEntries(Object.entries(table).map(([key, text]) => [key, String(text)]))
+}
+
 export const site: SiteConfig = load()
 export const layout: SiteLayout = site.layout
 
-/** An interface string, with `{name}` placeholders filled in. */
+const STRINGS_FILE = path.join(STRINGS_DIR, `${site.language}.yaml`)
+const strings: Record<string, string> = { ...loadStrings(STRINGS_FILE), ...site.strings }
+
+/** An interface string (`i18n/<language>.yaml`, site.json's `strings` win), `{name}`s filled in. */
 export function t(key: string, vars: Record<string, string | number> = {}): string {
-  const text = site.strings[key]
-  if (text === undefined) throw new Error(`${SITE_FILE} has no string "${key}"`)
+  const text = strings[key]
+  if (text === undefined) {
+    const file = fs.existsSync(STRINGS_FILE) ? STRINGS_FILE : `${STRINGS_FILE} (no such file)`
+    throw new Error(
+      `no interface string "${key}" for language "${site.language}": ` +
+        `neither rpg-site's ${file} nor "strings" in ${SITE_FILE} has it`,
+    )
+  }
   return text.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in vars ? String(vars[name]) : match,
   )
