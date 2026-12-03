@@ -59,6 +59,10 @@ check_tree() {
     case "$wiki/" in "$tree/"*) die "--tree $tree holds the wiki" ;; esac
     case "$ROOT/" in "$tree/"*) die "--tree $tree holds rpg-site" ;; esac
     case "$tree/" in "$wiki/content/"*) die "--tree $tree is inside the wiki's content" ;; esac
+    local dir
+    for dir in "$wiki" "$tree" "$ROOT"; do
+        case "$dir/" in "$out/"*) die "--out $out would delete $dir (quartz build empties it)" ;; esac
+    done
     if [[ ! -f $tree/$TREE_MARK && -n $(ls -A "$tree") ]]; then
         die "--tree $tree is not empty and not a build tree"
     fi
