@@ -11,6 +11,9 @@ fail() {
     exit 1
 }
 
+echo "== the checks gate of platform.yml"
+python3 "$ROOT/tests/checks_test.py"
+
 wiki=$tmp/wiki
 "$ROOT/tests/starter-wiki.sh" "$wiki"
 
