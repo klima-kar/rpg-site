@@ -135,3 +135,33 @@ jobs:
           if [[ $status != 0 ]]; then
             echo "::warning title=ootd::the OotD site built with this pull request differs from the base branch's (see the job summary)"
           fi
+
+  checks:
+    if: always()
+    needs: [test, wiki, wiki-version, ootd]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job that should run passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          expected=(test)
+          if [[ $EVENT == pull_request ]]; then expected+=(wiki wiki-version ootd); fi
+          status=0
+          for job in "${expected[@]}"; do
+            if ! jq -e --arg job "$job" 'has($job)' <<<"$NEEDS" >/dev/null; then
+              echo "::error title=checks::$job is expected on $EVENT but missing from needs"
+              status=1
+            fi
+          done
+          while IFS=$'\t' read -r job result; do
+            echo "$job: $result"
+            if [[ $result == success ]]; then continue; fi
+            if [[ $result == skipped && " ${expected[*]} " != *" $job "* ]]; then continue; fi
+            echo "::error title=checks::$job: $result"
+            status=1
+          done < <(jq -r 'to_entries[] | [.key, .value.result] | @tsv' <<<"$NEEDS")
+          exit "$status"
