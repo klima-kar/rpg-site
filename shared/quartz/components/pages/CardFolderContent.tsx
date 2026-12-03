@@ -117,27 +117,27 @@ export default (() => {
       const groups = groupByArc(sessions, readArcs(ctx))
       const arcId = (arc: Arc) => `${t("arc_id_prefix")}${arc.from}`
       return (
-        <div class="popover-hint ootd-folder">
+        <div class="popover-hint rpg-folder">
           {content && <article class={classes}>{content}</article>}
-          <nav class="ootd-arc-nav" aria-label={t("arcs_nav")}>
+          <nav class="rpg-arc-nav" aria-label={t("arcs_nav")}>
             {groups.map(({ arc }) => (
               <a href={`#${arcId(arc)}`}>{arc.name}</a>
             ))}
           </nav>
           {groups.map(({ arc, sessions }) => (
-            <section class="ootd-arc" id={arcId(arc)}>
-              <header class="ootd-arc-head">
+            <section class="rpg-arc" id={arcId(arc)}>
+              <header class="rpg-arc-head">
                 <div>
                   <h2>{arc.name}</h2>
                   {arc.subtitle && <p>{arc.subtitle}</p>}
                 </div>
-                <span class="ootd-kicker">
+                <span class="rpg-kicker">
                   {arc.from === arc.to
                     ? t("session_label", { n: arc.from })
                     : t("sessions_range", { from: arc.from, to: arc.to })}
                 </span>
               </header>
-              <div class="ootd-grid ootd-grid-sessions">
+              <div class="rpg-grid rpg-grid-sessions">
                 {sessions.map(({ file, info }) => (
                   <Card
                     href={href(file.slug!)}
@@ -145,7 +145,7 @@ export default (() => {
                     image={img(file)}
                     kicker={t("session_label", { n: info.number })}
                     meta={info.date}
-                    class="ootd-card-wide"
+                    class="rpg-card-wide"
                   />
                 ))}
               </div>
@@ -164,7 +164,7 @@ export default (() => {
     const cardCount = descendants(folder).length + guests.length
 
     const seeAlso = about.length > 0 && (
-      <p class="ootd-see-also">
+      <p class="rpg-see-also">
         {t("see_also")}{" "}
         {about.map((page, i) => (
           <>
@@ -175,11 +175,11 @@ export default (() => {
       </p>
     )
     const guestSection = guests.length > 0 && (
-      <section class="ootd-arc" data-ootd-section>
-        <header class="ootd-arc-head">
+      <section class="rpg-arc" data-rpg-section>
+        <header class="rpg-arc-head">
           <h2>{guestLabel}</h2>
         </header>
-        <div class="ootd-grid ootd-grid-pages">
+        <div class="rpg-grid rpg-grid-pages">
           {guests.map((page) => (
             <PageCard l={l} page={page} kicker={folderName(page)} />
           ))}
@@ -194,11 +194,11 @@ export default (() => {
         .filter((c): c is TrieNode => !!c)
       const featured = pages.filter((p) => !subs.some((s) => s.data === p))
       return (
-        <div class="popover-hint ootd-folder" data-ootd-filter>
+        <div class="popover-hint rpg-folder" data-rpg-filter>
           {content && <article class={classes}>{content}</article>}
           {featured.map((page) => (
-            <a class="ootd-feature" href={hrefFor(l, page.slug!)}>
-              <span class="ootd-feature-title">{pageTitle(page)} →</span>
+            <a class="rpg-feature" href={hrefFor(l, page.slug!)}>
+              <span class="rpg-feature-title">{pageTitle(page)} →</span>
               <span>{summaryLine(ctx, page)}</span>
             </a>
           ))}
@@ -207,10 +207,10 @@ export default (() => {
           {subs.map((sub) => {
             const groups = groupChildren(l, sub)
             return (
-              <section class="ootd-expanded" id={sectionId(nodeTitle(sub))} data-ootd-section>
-                <header class="ootd-arc-head">
+              <section class="rpg-expanded" id={sectionId(nodeTitle(sub))} data-rpg-section>
+                <header class="rpg-arc-head">
                   <h2>{nodeTitle(sub)}</h2>
-                  <a class="ootd-kicker" href={hrefFor(l, sub.slug)}>
+                  <a class="rpg-kicker" href={hrefFor(l, sub.slug)}>
                     {t("open_folder")}
                   </a>
                 </header>
@@ -228,7 +228,7 @@ export default (() => {
 
     const groups = groupChildren(l, folder)
     return (
-      <div class="popover-hint ootd-folder" data-ootd-filter>
+      <div class="popover-hint rpg-folder" data-rpg-filter>
         {content && <article class={classes}>{content}</article>}
         {seeAlso}
         {groups && <SectionNav names={groups.map((g) => g.name)} />}
@@ -236,7 +236,7 @@ export default (() => {
         {groups ? (
           <GroupSections l={l} groups={groups} />
         ) : (
-          <section data-ootd-section>
+          <section data-rpg-section>
             <ChildCards l={l} nodes={sortedChildren(l, folder)} />
           </section>
         )}

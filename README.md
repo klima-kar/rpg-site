@@ -40,11 +40,12 @@ optional `strings` map in `site.json` overrides single keys. A string in neither
 shared code takes folder names, labels and the words its regexes look for from there; a new `t()` key
 or `plural()` noun goes into every `i18n/*.yaml` (`util/siteStrings.test.ts` checks it).
 
-Still OotD-flavoured in the shared code (changing them would change OotD's built site): the `ootd-`
-CSS class prefix and `data-ootd-*` attributes (the theme scss styles them), the Polish "N z M" count
-in `cardFilter.inline.ts`, FrontmatterTable's "Yes"/"No", the `placeholder.webp` convention, and the
-content conventions the helpers parse (italic lead lines, `also_in`/`group`/`expand`/`people`/`catalog`
-frontmatter, arc headings `### Name: subtitle (Sesje 1-10)` in the campaign context file).
+The components mark their HTML with `rpg-` CSS classes and `data-rpg-*` attributes, which the theme
+scss styles. Still campaign-specific in the shared code (changing them changes a wiki's built site):
+the Polish "N z M" count in `cardFilter.inline.ts`, FrontmatterTable's "Yes"/"No", the
+`placeholder.webp` convention, and the content conventions the helpers parse (italic lead lines,
+`also_in`/`group`/`expand`/`people`/`catalog` frontmatter, arc headings
+`### Name: subtitle (Sesje 1-10)` in the campaign context file).
 
 ## Building a wiki
 

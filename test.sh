@@ -24,9 +24,9 @@ for page in index.html "01-Sessions/Session-1---The-Road.html" 02-People/Party/A
     [[ -s $tmp/public/$page ]] || fail "$page was not built"
 done
 grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site title"
-grep -q 'class="ootd-card-title">Ana<' "$tmp/public/index.html" || fail "index.html: the home page lists no party card for Ana"
+grep -q 'class="rpg-card-title">Ana<' "$tmp/public/index.html" || fail "index.html: the home page lists no party card for Ana"
 grep -q 'href="../02-People/Party/Ana"' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "wikilink to Ana not resolved"
-grep -q 'class="callout quote ootd-voice' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "no QuoteBubbles speech bubble"
+grep -q 'class="callout quote rpg-voice' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "no QuoteBubbles speech bubble"
 observatory=$tmp/public/03-Locations/Observatory.html
 [[ -s $observatory ]] || fail "03-Locations/Observatory.html was not built"
 grep -qF 'The tide follows <span class="katex"><span class="katex-html"' "$observatory" ||

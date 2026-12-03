@@ -64,26 +64,26 @@ const PeopleCatalog: QuartzComponent = ({ fileData, allFiles, ctx, cfg }: Quartz
   })
 
   return (
-    <div class="ootd-catalog" data-ootd-filter>
+    <div class="rpg-catalog" data-rpg-filter>
       <FilterBox total={people.length} label={t("search_people")} />
-      <div class="ootd-facets">
+      <div class="rpg-facets">
         {orderedGroups.map((group) => (
-          <div class="ootd-facet-group">
-            <button type="button" class="ootd-chip ootd-chip-group" data-tag={GROUP_TAG + group}>
+          <div class="rpg-facet-group">
+            <button type="button" class="rpg-chip rpg-chip-group" data-tag={GROUP_TAG + group}>
               {group}
             </button>
             {chipGroups
               .get(group)!
               .sort((a, b) => sort(label(a), label(b)))
               .map((name) => (
-                <button type="button" class="ootd-chip" data-tag={name}>
+                <button type="button" class="rpg-chip" data-tag={name}>
                   {label(name)}
                 </button>
               ))}
           </div>
         ))}
       </div>
-      <div class="ootd-grid ootd-grid-pages">
+      <div class="rpg-grid rpg-grid-pages">
         {people.map((page) => (
           <PageCard l={l} page={page} kicker={label(folderName(page)!)} tags={tagsOf(page)} />
         ))}

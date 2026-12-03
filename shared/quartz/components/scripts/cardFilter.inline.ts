@@ -7,19 +7,19 @@ function fold(text: string): string {
 }
 
 // WHY: several Quartz components ship this same inline script
-const w = window as Window & { __ootdFilter?: boolean }
-if (!w.__ootdFilter) {
-  w.__ootdFilter = true
+const w = window as Window & { __rpgFilter?: boolean }
+if (!w.__rpgFilter) {
+  w.__rpgFilter = true
   document.addEventListener("nav", bindFilters)
 }
 
 function bindFilters() {
-  for (const root of document.querySelectorAll<HTMLElement>("[data-ootd-filter]")) {
-    const input = root.querySelector<HTMLInputElement>("input.ootd-filter-input")
-    const count = root.querySelector<HTMLElement>(".ootd-filter-count")
-    const chips = [...root.querySelectorAll<HTMLButtonElement>("button.ootd-chip[data-tag]")]
-    const cards = [...root.querySelectorAll<HTMLElement>(".ootd-card[data-search]")]
-    const sections = [...root.querySelectorAll<HTMLElement>("[data-ootd-section]")]
+  for (const root of document.querySelectorAll<HTMLElement>("[data-rpg-filter]")) {
+    const input = root.querySelector<HTMLInputElement>("input.rpg-filter-input")
+    const count = root.querySelector<HTMLElement>(".rpg-filter-count")
+    const chips = [...root.querySelectorAll<HTMLButtonElement>("button.rpg-chip[data-tag]")]
+    const cards = [...root.querySelectorAll<HTMLElement>(".rpg-card[data-search]")]
+    const sections = [...root.querySelectorAll<HTMLElement>("[data-rpg-section]")]
     let activeTag: string | null = null
 
     const apply = () => {
@@ -36,7 +36,7 @@ function bindFilters() {
         if (match) shown++
       }
       for (const section of sections) {
-        section.hidden = !section.querySelector(".ootd-card:not([hidden])")
+        section.hidden = !section.querySelector(".rpg-card:not([hidden])")
       }
       for (const chip of chips) {
         chip.setAttribute("aria-pressed", String(chip.dataset.tag === activeTag))
