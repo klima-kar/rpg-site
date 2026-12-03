@@ -24,6 +24,15 @@ grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site ti
 grep -q 'class="ootd-card-title">Ana<' "$tmp/public/index.html" || fail "index.html: the home page lists no party card for Ana"
 grep -q 'href="../02-People/Party/Ana"' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "wikilink to Ana not resolved"
 grep -q 'class="callout quote ootd-voice' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "no QuoteBubbles speech bubble"
+observatory=$tmp/public/03-Locations/Observatory.html
+[[ -s $observatory ]] || fail "03-Locations/Observatory.html was not built"
+grep -qF 'The tide follows <span class="katex"><span class="katex-html"' "$observatory" ||
+    fail "Observatory.html: the inline formula was not rendered by KaTeX"
+grep -qF '<span class="katex-display"><span class="katex"><span class="katex-html"' "$observatory" ||
+    fail "Observatory.html: the block formula was not rendered by KaTeX"
+sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article"
+grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
+! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
 
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"
