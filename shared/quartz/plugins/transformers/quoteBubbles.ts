@@ -92,12 +92,12 @@ export const QuoteBubbles: QuartzTransformerPlugin = () => {
               }
               const speaker = speakerOf(child)
               const image = speaker ? portraits.get(key(speaker)) : undefined
-              const side = run % 2 === 1 ? "ootd-voice-right" : "ootd-voice-left"
+              const side = run % 2 === 1 ? "rpg-voice-right" : "rpg-voice-left"
               run += 1
 
               const bubble: any = {
                 type: "blockquote",
-                data: { hName: "div", hProperties: { className: ["ootd-voice-bubble"] } },
+                data: { hName: "div", hProperties: { className: ["rpg-voice-bubble"] } },
                 children: child.children,
               }
               const children: any[] = [bubble]
@@ -111,7 +111,7 @@ export const QuoteBubbles: QuartzTransformerPlugin = () => {
                     hProperties: {
                       src,
                       alt: speaker,
-                      className: ["ootd-voice-portrait"],
+                      className: ["rpg-voice-portrait"],
                       loading: "lazy",
                     },
                   },
@@ -121,9 +121,9 @@ export const QuoteBubbles: QuartzTransformerPlugin = () => {
               const props = child.data!.hProperties as Record<string, unknown>
               props.className = [
                 String(props.className ?? ""),
-                "ootd-voice",
+                "rpg-voice",
                 side,
-                image ? "" : "ootd-voice-noportrait",
+                image ? "" : "rpg-voice-noportrait",
               ]
                 .join(" ")
                 .trim()

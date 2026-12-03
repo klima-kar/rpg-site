@@ -23,25 +23,25 @@ export function Card({
   return (
     <a
       href={href}
-      class={["ootd-card", image ? undefined : "ootd-card-plain", extraClass]
+      class={["rpg-card", image ? undefined : "rpg-card-plain", extraClass]
         .filter(Boolean)
         .join(" ")}
       data-search={search}
       data-tags={tags?.join("|")}
     >
-      <div class="ootd-card-media">
+      <div class="rpg-card-media">
         {image ? (
           <img src={image} alt="" loading="lazy" decoding="async" />
         ) : (
-          <span class="ootd-card-monogram" aria-hidden="true">
+          <span class="rpg-card-monogram" aria-hidden="true">
             {title.trim().charAt(0)}
           </span>
         )}
       </div>
-      <div class="ootd-card-text">
-        {kicker && <span class="ootd-card-kicker">{kicker}</span>}
-        <span class="ootd-card-title">{title}</span>
-        {meta && <span class="ootd-card-meta">{meta}</span>}
+      <div class="rpg-card-text">
+        {kicker && <span class="rpg-card-kicker">{kicker}</span>}
+        <span class="rpg-card-title">{title}</span>
+        {meta && <span class="rpg-card-meta">{meta}</span>}
       </div>
     </a>
   )

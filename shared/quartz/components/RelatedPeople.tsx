@@ -19,9 +19,9 @@ const RelatedPeople: QuartzComponent = ({ fileData, allFiles, ctx, cfg }: Quartz
   const folder = npcFolder(l, name)
 
   return (
-    <section class="ootd-related">
-      <h2 class="ootd-label">{t("people_heading")}</h2>
-      <div class="ootd-grid ootd-grid-pages">
+    <section class="rpg-related">
+      <h2 class="rpg-label">{t("people_heading")}</h2>
+      <div class="rpg-grid rpg-grid-pages">
         {members.map((page) => (
           <PageCard l={l} page={page} />
         ))}
@@ -30,7 +30,7 @@ const RelatedPeople: QuartzComponent = ({ fileData, allFiles, ctx, cfg }: Quartz
         ))}
       </div>
       {folder && (
-        <a class="ootd-more" href={href(l, folder.slug!)}>
+        <a class="rpg-more" href={href(l, folder.slug!)}>
           {t("people_folder_link", { name })}
         </a>
       )}
