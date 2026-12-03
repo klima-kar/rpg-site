@@ -1,0 +1,36 @@
+x-platform:
+  service: preview
+  port: 8080
+  test: test
+
+services:
+  preview:
+    image: docker.io/library/node:22.23.5-bookworm
+    working_dir: /site
+    volumes:
+      - .:/site:ro
+      - ${WIKI:-./tests/wiki}:/wiki:ro
+    environment:
+      HOME: /tmp
+      RPG_SITE_TREE: /tmp/tree
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        wiki=/wiki
+        if [[ ! -f /wiki/quartz.config.ts ]]; then wiki=/tmp/wiki; /site/tests/starter-wiki.sh "$$wiki"; fi
+        exec /site/build.sh "$$wiki" --out /tmp/public -- --serve --port 8080
+    mem_limit: 2g
+
+  test:
+    image: docker.io/library/node:22.23.5-bookworm
+    profiles: [test]
+    working_dir: /site
+    volumes:
+      - .:/site:ro
+    environment:
+      HOME: /tmp
+      RPG_SITE_TREE: /tmp/tree
+    command: ["./test.sh"]
+    mem_limit: 3g

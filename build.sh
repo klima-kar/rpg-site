@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+THEME_REQUIRED=(quartz.config.ts quartz.layout.ts site.json quartz/components/styles/theme.scss)
+THEME_OPTIONAL_FILES=(quartz/styles/custom.scss)
+THEME_OPTIONAL_DIRS=(quartz/static)
+EMOJIMAP=quartz/util/emojimap.json
+TREE_MARK=.rpg-site-tree
+
+usage() {
+    cat <<'EOF'
+Usage: build.sh WIKI [--out DIR] [--tree DIR] [--check-only] [--ignore-site-code] [-- QUARTZ_ARGS...]
+
+Builds a campaign wiki with this repo's Quartz: core/, then shared/, then the wiki's theme
+(quartz.config.ts, quartz.layout.ts, site.json, quartz/components/styles/theme.scss,
+quartz/styles/custom.scss, quartz/static/), with the content from WIKI/content.
+
+  --out DIR      output folder (default: WIKI/public)
+  --tree DIR     build tree with its node_modules, reused between runs; must be empty or an
+                 earlier build tree (default: $RPG_SITE_TREE or .work/tree in this repo)
+  --check-only   lay out the tree, install, typecheck and format-check the theme; no build
+  --ignore-site-code
+                 warn about, instead of refusing, a wiki that still holds a synced copy of the
+                 site code (only its theme is used either way)
+  QUARTZ_ARGS    passed to `quartz build` (e.g. --serve --port 8080)
+EOF
+}
+
+die() {
+    echo "build.sh: $*" >&2
+    exit 1
+}
+
+wiki="" out="" tree="${RPG_SITE_TREE:-$ROOT/.work/tree}" check_only=false ignore_site_code=false quartz_args=()
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --out) out=$2; shift 2 ;;
+        --tree) tree=$2; shift 2 ;;
+        --check-only) check_only=true; shift ;;
+        --ignore-site-code) ignore_site_code=true; shift ;;
+        -h | --help) usage; exit 0 ;;
+        --) shift; quartz_args=("$@"); break ;;
+        -*) usage >&2; exit 2 ;;
+        *) [[ -z $wiki ]] || { usage >&2; exit 2; }; wiki=$1; shift ;;
+    esac
+done
+[[ -n $wiki ]] || { usage >&2; exit 2; }
+[[ -d $wiki/content ]] || die "$wiki/content is missing"
+wiki=$(cd "$wiki" && pwd)
+out=${out:-$wiki/public}
+mkdir -p "$tree" "$(dirname "$out")"
+tree=$(cd "$tree" && pwd)
+out=$(cd "$(dirname "$out")" && pwd)/$(basename "$out")
+
+upstream_field() { sed -n "s/^$1: *//p" "$ROOT/UPSTREAM"; }
+
+check_tree() {
+    case "$wiki/" in "$tree/"*) die "--tree $tree holds the wiki" ;; esac
+    case "$ROOT/" in "$tree/"*) die "--tree $tree holds rpg-site" ;; esac
+    case "$tree/" in "$wiki/content/"*) die "--tree $tree is inside the wiki's content" ;; esac
+    if [[ ! -f $tree/$TREE_MARK && -n $(ls -A "$tree") ]]; then
+        die "--tree $tree is not empty and not a build tree"
+    fi
+}
+
+check_theme() {
+    local rel
+    for rel in "${THEME_REQUIRED[@]}"; do
+        [[ -f $wiki/$rel ]] || die "$wiki/$rel is missing: the wiki's theme must provide it"
+    done
+}
+
+check_no_site_code() {
+    [[ -d $wiki/quartz ]] || return 0
+    local stray
+    stray=$(cd "$wiki" && find quartz -type f \
+        -not -path '*/.quartz-cache/*' -not -path '*/node_modules/*' \
+        -not -path 'quartz/static/*' \
+        -not -path quartz/styles/custom.scss \
+        -not -path quartz/components/styles/theme.scss | LC_ALL=C sort)
+    [[ -n $stray ]] || return 0
+    if [[ $ignore_site_code == true ]]; then
+        echo "build.sh: ignoring $(wc -l <<<"$stray") files of site code in the wiki (only its theme is used)" >&2
+        return 0
+    fi
+    die "the wiki holds site code, which belongs in rpg-site (delete it or move it here):
+$stray"
+}
+
+theme_files() {
+    local rel dir
+    for rel in "${THEME_REQUIRED[@]}" "${THEME_OPTIONAL_FILES[@]}"; do
+        [[ ! -f $wiki/$rel ]] || echo "$rel"
+    done
+    for dir in "${THEME_OPTIONAL_DIRS[@]}"; do
+        [[ ! -d $wiki/$dir ]] || (cd "$wiki" && find "$dir" -type f | LC_ALL=C sort)
+    done
+}
+
+clear_tree() {
+    find "$tree" -mindepth 1 -maxdepth 1 "$@" -exec rm -rf {} +
+    touch "$tree/$TREE_MARK"
+}
+
+install_deps() {
+    local lock_sha stamp=$tree/node_modules/.rpg-site-lock
+    lock_sha=$(sha256sum "$ROOT/core/package-lock.json" | cut -d' ' -f1)
+    if [[ -d $tree/node_modules && $(cat "$stamp" 2>/dev/null) == "$lock_sha" ]]; then
+        echo "dependencies: up to date"
+        return
+    fi
+    clear_tree
+    cp "$ROOT/core/package.json" "$ROOT/core/package-lock.json" "$tree/"
+    (cd "$tree" && npm ci --no-audit --no-fund --loglevel=error)
+    echo "$lock_sha" >"$stamp"
+}
+
+emojimap() {
+    local pin sha cache
+    pin=$(upstream_field commit)
+    sha=$(upstream_field emojimap-sha256)
+    cache=${XDG_CACHE_HOME:-$HOME/.cache}/rpg-site/emojimap-$pin.json
+    if [[ ! -f $cache ]] || ! echo "$sha  $cache" | sha256sum --quiet -c - 2>/dev/null; then
+        mkdir -p "$(dirname "$cache")"
+        curl -fsSL --retry 3 -o "$cache.part" \
+            "https://raw.githubusercontent.com/jackyzha0/quartz/$pin/$EMOJIMAP"
+        echo "$sha  $cache.part" | sha256sum --quiet -c - || die "$EMOJIMAP from upstream $pin: sha256 mismatch"
+        mv "$cache.part" "$cache"
+    fi
+    cp "$cache" "$tree/$EMOJIMAP"
+}
+
+lay_out_tree() {
+    local rel
+    clear_tree -not -name node_modules
+    tar -C "$ROOT/core" --exclude=./node_modules -cf - . | tar -C "$tree" -xf -
+    cp -r "$ROOT/shared/." "$tree/"
+    for rel in "${theme[@]}"; do
+        mkdir -p "$tree/$(dirname "$rel")"
+        cp "$wiki/$rel" "$tree/$rel"
+    done
+    emojimap
+}
+
+check_tree
+check_theme
+check_no_site_code
+mapfile -t theme < <(theme_files)
+mapfile -t formatted < <(printf '%s\n' "${theme[@]}" | grep -E '\.(ts|tsx|scss|json)$')
+install_deps
+lay_out_tree
+echo "typecheck"
+(cd "$tree" && node_modules/.bin/tsc --noEmit)
+echo "format check: the wiki's theme"
+(cd "$tree" && node_modules/.bin/prettier --config "$ROOT/.prettierrc" --check "${formatted[@]}")
+if [[ $check_only == true ]]; then
+    exit 0
+fi
+cd "$tree"
+node quartz/bootstrap-cli.mjs build -d "$wiki/content" -o "$out" "${quartz_args[@]}"
