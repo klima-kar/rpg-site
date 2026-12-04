@@ -14,9 +14,9 @@ export interface SessionAssetGroup {
   files: SessionAssetLink[]
 }
 
-const CATEGORY_ORDER = ["transcripts", "chat_logs", "data", "images", "prompts", "other"]
+export const CATEGORY_ORDER = ["transcripts", "chat_logs", "data", "images", "prompts", "other"]
 
-const KNOWN_FILES: Record<string, { category: string; label: string }> = {
+export const KNOWN_FILES: Record<string, { category: string; label: string }> = {
   "transcript.txt": { category: "transcripts", label: "transcript_txt" },
   "transcript.json": { category: "transcripts", label: "transcript_json" },
   "transcript_enriched.txt": { category: "transcripts", label: "transcript_enriched" },
