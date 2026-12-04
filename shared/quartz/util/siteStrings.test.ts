@@ -18,8 +18,10 @@ const KEYS_BY_PREFIX: Record<string, string[]> = {
   ),
 }
 const NOUNS_BY_CALL: Record<string, string[]> = {
-  "sectionNoun(": [...Object.values(SECTION_NOUNS), DEFAULT_NOUN],
+  sectionNoun: [...Object.values(SECTION_NOUNS), DEFAULT_NOUN],
 }
+const T_CALL = /t\(\s*(?:"([a-z0-9_]+)"|`([a-z0-9_]+)\$\{[\w.]+\}`)\s*[,)]/y
+const PLURAL_CALL = /plural\([^,()]*,\s*(?:"([a-z0-9_]+)"|(\w+)\(\w*\))\s*\)/y
 
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -43,26 +45,25 @@ function keysUsedByTheCode(): CodeScan {
   const keys = new Set<string>()
   const unchecked: string[] = []
 
-  for (const [call, quote, key] of code.matchAll(/(?<![\w.$])t\(\s*(["`]?)([a-z0-9_]*)/g)) {
-    if (quote === '"') keys.add(key)
-    else if (quote === "`" && KEYS_BY_PREFIX[key]) KEYS_BY_PREFIX[key].forEach((k) => keys.add(k))
-    else unchecked.push(call)
+  const callSnippet = (index: number) => code.slice(index, code.indexOf("\n", index))
+
+  for (const { index } of code.matchAll(/(?<![\w.$])t\(/g)) {
+    T_CALL.lastIndex = index
+    const [, key, prefix] = T_CALL.exec(code) ?? []
+    const found = key ? [key] : prefix ? KEYS_BY_PREFIX[prefix] : undefined
+    if (found) found.forEach((k) => keys.add(k))
+    else unchecked.push(callSnippet(index))
   }
 
-  for (const [call, noun] of code.matchAll(/(?<![\w.$])plural\([^,()]*,\s*("[a-z0-9_]+"|\w+\()/g)) {
-    const nouns = noun.startsWith('"') ? [noun.slice(1, -1)] : NOUNS_BY_CALL[noun]
+  for (const { index } of code.matchAll(/(?<![\w.$])plural\(/g)) {
+    PLURAL_CALL.lastIndex = index
+    const [, noun, nounFunction] = PLURAL_CALL.exec(code) ?? []
+    const nouns = noun ? [noun] : nounFunction ? NOUNS_BY_CALL[nounFunction] : undefined
     if (!nouns) {
-      unchecked.push(call)
+      unchecked.push(callSnippet(index))
       continue
     }
     for (const n of nouns) for (const form of PLURAL_FORMS) keys.add(`${n}_${form}`)
-  }
-  const pluralCalls = [...code.matchAll(/(?<![\w.$])plural\(/g)].length
-  const scannedPluralCalls = [...code.matchAll(/(?<![\w.$])plural\([^,()]*,\s*("|\w+\()/g)].length
-  if (pluralCalls !== scannedPluralCalls) {
-    unchecked.push(
-      `${pluralCalls - scannedPluralCalls} plural() call(s) with another noun argument`,
-    )
   }
   return { keys, unchecked }
 }
@@ -93,7 +94,7 @@ describe("i18n/ covers the shared code", () => {
   test("every language has the same keys", () => {
     const en = Object.keys(tables.get("en")!)
     for (const [language, table] of tables) {
-      const missing = en.filter((key) => !(key in table))
+      const missing = en.filter((key) => !Object.hasOwn(table, key))
       const extra = Object.keys(table).filter((key) => !en.includes(key))
       assert.deepStrictEqual(
         { missing, extra },
@@ -105,7 +106,7 @@ describe("i18n/ covers the shared code", () => {
 
   test("every key the code uses is in every language", () => {
     for (const [language, table] of tables) {
-      const missing = [...keys].filter((key) => !(key in table))
+      const missing = [...keys].filter((key) => !Object.hasOwn(table, key))
       assert.deepStrictEqual(
         missing,
         [],
