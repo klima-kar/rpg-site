@@ -14,6 +14,18 @@ import { escapeRegex, layout, t } from "../../util/site"
 
 const PLACEHOLDER = /(^|\/)placeholder\.webp$/
 
+export const SECTION_NOUNS: Record<string, string> = {
+  [layout.sessions_dir]: "session",
+  [layout.people_dir]: "person",
+  [layout.locations_dir]: "place",
+  [layout.items_dir]: "item",
+}
+export const DEFAULT_NOUN = "entry"
+
+export function sectionNoun(section: string): string {
+  return SECTION_NOUNS[section] ?? DEFAULT_NOUN
+}
+
 /**
  * The page's cover: frontmatter `cover`, else its first image (found by OgImageExtractor).
  * Returned relative to the content root, e.g. "assets/sessions/084/x.webp".

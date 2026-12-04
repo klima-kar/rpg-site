@@ -11,7 +11,7 @@ import {
   slugifyFilePath,
 } from "../../util/path"
 import { coverImage } from "../../components/rpg/data"
-import { ICON_FILE } from "../../util/site"
+import { ICON_FILE, ICON_MIME_TYPE } from "../../util/site"
 import { ImageOptions, SocialImageOptions, defaultImage, getSatoriFonts } from "../../util/og"
 import sharp from "sharp"
 import satori, { SatoriOptions } from "satori"
@@ -40,7 +40,7 @@ async function generateSocialImage(
   let iconBase64: string | undefined = undefined
   try {
     const iconData = await fs.readFile(iconPath)
-    iconBase64 = `data:image/png;base64,${iconData.toString("base64")}`
+    iconBase64 = `data:${ICON_MIME_TYPE};base64,${iconData.toString("base64")}`
   } catch (err) {
     console.warn(styleText("yellow", `Warning: Could not find icon at ${iconPath}`))
   }
