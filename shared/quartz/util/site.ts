@@ -36,20 +36,33 @@ function load(): SiteConfig {
   return JSON.parse(raw) as SiteConfig
 }
 
-function loadStrings(file: string): Record<string, string> {
-  if (!fs.existsSync(file)) return {}
-  const table: unknown = yaml.load(fs.readFileSync(file, "utf-8"))
+function stringTable(source: string, table: unknown): Record<string, string> {
   if (typeof table !== "object" || table === null || Array.isArray(table)) {
-    throw new Error(`${file} is not a map of interface strings`)
+    throw new Error(`${source} is not a map of interface strings`)
   }
-  return Object.fromEntries(Object.entries(table).map(([key, text]) => [key, String(text)]))
+  for (const [key, text] of Object.entries(table)) {
+    if (typeof text !== "string") {
+      throw new Error(
+        `${source}: interface string "${key}" is ${JSON.stringify(text) ?? typeof text}, not text`,
+      )
+    }
+  }
+  return table as Record<string, string>
+}
+
+export function loadStrings(file: string): Record<string, string> {
+  if (!fs.existsSync(file)) return {}
+  return stringTable(file, yaml.load(fs.readFileSync(file, "utf-8")))
 }
 
 export const site: SiteConfig = load()
 export const layout: SiteLayout = site.layout
 
 const STRINGS_FILE = path.join(STRINGS_DIR, `${site.language}.yaml`)
-const strings: Record<string, string> = { ...loadStrings(STRINGS_FILE), ...site.strings }
+const strings: Record<string, string> = {
+  ...loadStrings(STRINGS_FILE),
+  ...(site.strings && stringTable(`"strings" in ${SITE_FILE}`, site.strings)),
+}
 
 /** An interface string (`i18n/<language>.yaml`, site.json's `strings` win), `{name}`s filled in. */
 export function t(key: string, vars: Record<string, string | number> = {}): string {
@@ -84,6 +97,8 @@ function takesPolishFewForm(n: number): boolean {
 export const ICON_FILE = fs.existsSync(path.join("quartz", "static", "icon.svg"))
   ? "icon.svg"
   : "icon.png"
+
+export const ICON_MIME_TYPE = ICON_FILE.endsWith(".svg") ? "image/svg+xml" : "image/png"
 
 export function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
