@@ -30,27 +30,30 @@ The shared layer:
 - components: `FrontmatterTable`, `HomePage` (structure), `pages/CardFolderContent` (card folder
   pages, sessions grouped by story arc), `RelatedPeople`, `PeopleCatalog`, the helpers in
   `components/rpg/` and the card filter `scripts/cardFilter.inline.ts`
-- `util/site.ts`: reads `site.json`
+- `util/site.ts`: reads `site.json` and the interface strings
 
 **`site.json`** (wiki root, written by `rpg-tools site sync` from the campaign manifest): the
-campaign's language, the layout's folder names (sessions, people, party, factions, NPCs, locations,
-items, session assets, the session word, the campaign context file, `home_sections`) and the interface
-strings from `i18n/<language>.yaml`. The shared code takes folder names, labels and the words its
-regexes look for from there.
+campaign's language and the layout's folder names (sessions, people, party, factions, NPCs, locations,
+items, session assets, the session word, the campaign context file, `home_sections`). The interface
+strings come from `i18n/<language>.yaml` here (`build.sh` copies `i18n/` into the build tree); an
+optional `strings` map in `site.json` overrides single keys. A string in neither fails the build. The
+shared code takes folder names, labels and the words its regexes look for from there; a new `t()` key
+or `plural()` noun goes into every `i18n/*.yaml` (`util/siteStrings.test.ts` checks it).
 
-Still OotD-flavoured in the shared code (changing them would change OotD's built site): the `ootd-`
-CSS class prefix and `data-ootd-*` attributes (the theme scss styles them), the Polish "N z M" count
-in `cardFilter.inline.ts`, FrontmatterTable's "Yes"/"No", the `placeholder.webp` convention, and the
-content conventions the helpers parse (italic lead lines, `also_in`/`group`/`expand`/`people`/`catalog`
-frontmatter, arc headings `### Name: subtitle (Sesje 1-10)` in the campaign context file).
+The components mark their HTML with `rpg-` CSS classes and `data-rpg-*` attributes, which the theme
+scss styles. Still campaign-specific in the shared code (changing them changes a wiki's built site):
+the Polish "N z M" count in `cardFilter.inline.ts`, FrontmatterTable's "Yes"/"No", the
+`placeholder.webp` convention, and the content conventions the helpers parse (italic lead lines,
+`also_in`/`group`/`expand`/`people`/`catalog` frontmatter, arc headings
+`### Name: subtitle (Sesje 1-10)` in the campaign context file).
 
 ## Building a wiki
 
 ```bash
-./build.sh ../OotD                       # → ../OotD/public
-./build.sh ../OotD --out /tmp/site       # another output folder
-./build.sh ../OotD --check-only          # install, typecheck, format-check the theme; no build
-./build.sh ../OotD -- --serve            # Quartz's dev server on :8080
+./build.sh ../<wiki>                     # → ../<wiki>/public
+./build.sh ../<wiki> --out /tmp/site     # another output folder
+./build.sh ../<wiki> --check-only        # install, typecheck, format-check the theme; no build
+./build.sh ../<wiki> -- --serve          # Quartz's dev server on :8080
 ```
 
 `build.sh` lays out the build tree (`.work/tree`, or `--tree DIR` / `$RPG_SITE_TREE`), runs `npm ci`
@@ -60,7 +63,7 @@ upstream at the pinned commit (checked against its sha256, cached in `~/.cache/r
 `quartz build -d <wiki>/content`. Page dates still come from the wiki's git history.
 
 Locally the code runs in containers: `platform test` runs `test.sh`, `platform up` previews the
-synthetic wiki in `tests/wiki` with the starter theme (`WIKI=../OotD platform up` previews another
+synthetic wiki in `tests/wiki` with the starter theme (`WIKI=../<wiki> platform up` previews another
 wiki).
 
 ## A wiki's workflow
@@ -110,30 +113,34 @@ jobs:
 
 ## CI of this repo
 
-`platform.yml`: `test.sh` (the starter theme builds the synthetic wiki, `build.sh` refuses site code
+`platform.yml`: `test.sh` (the starter theme builds the synthetic wiki, its strings from `i18n/` with
+an override from `site.json`, a string in neither fails the build, `build.sh` refuses site code
 in a wiki, a foreign `--tree` and an `--out` that would empty the wiki, the tree or this repo, Quartz's
 own tests on core with shared over it) and the platform-ci guards. On a pull request, job `wiki` runs
 `wiki.yml` without deploying on the synthetic wiki (`starter-wiki: true`) and job `wiki-version`
-checks that it resolved this repo and commit; job `ootd` builds the public OotD wiki with the base
-branch and with the pull request and puts `compare-builds.py`'s result in the job summary (a warning when they differ).
+checks that it resolved this repo and commit; job `wikis` builds every public wiki listed in
+[`.github/wikis.json`](.github/wikis.json) (`name`, `repository`, `ref`, optional `extra-files`; one line
+per wiki, checked by job `wiki-list`) with the base branch and with the pull request and puts
+`compare-builds.py`'s result, headed by the wiki's name, in the job summary (a warning when they differ).
 
 ## A new campaign
 
 `theme/` is the starter theme `rpg-tools new-campaign` gives a new wiki: `quartz.config.ts` and
 `quartz.layout.ts` with `@@NAME@@`, `@@LOCALE@@`, `@@BASE_HOST@@`, `@@HOME_PARTY@@`,
-`@@HOME_SECTIONS@@` to fill, and the two scss files (OotD's look).
+`@@HOME_SECTIONS@@` to fill, and the two scss files. A public wiki joins the build comparison with one
+line in `.github/wikis.json`.
 
 ## Bumping upstream Quartz
 
 1. In a clone of `jackyzha0/quartz` (branch `v4`): `git diff <old>..<new> --stat -- quartz package.json`.
-   Keep the ranges in `UPSTREAM` when they are newer than upstream's.
+   Keep the ranges and `overrides` listed in `UPSTREAM` when they are newer than upstream's.
 2. Replace `core/` with the new commit's files:
    `git archive <new> quartz tsconfig.json globals.d.ts index.d.ts package.json | tar -C core -xf -`
    after `rm -r core/*` (keep `core/package-lock.json`), then `rm core/quartz/util/emojimap.json`;
    refresh the lock in `core/` (`npm install`), update `UPSTREAM` (commit and `emojimap-sha256`).
 3. For every upstream change to a file that `shared/` replaces
    (`git diff <old>..<new> --name-only` against `find shared -type f`), apply it to the `shared/` copy.
-4. The pull request's `ootd` job shows what the bump changes in OotD's built site.
+4. The pull request's `wikis` job shows what the bump changes in each listed wiki's built site.
 
 ## Comparing builds
 

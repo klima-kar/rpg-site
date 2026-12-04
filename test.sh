@@ -24,9 +24,9 @@ for page in index.html "01-Sessions/Session-1---The-Road.html" 02-People/Party/A
     [[ -s $tmp/public/$page ]] || fail "$page was not built"
 done
 grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site title"
-grep -q 'class="ootd-card-title">Ana<' "$tmp/public/index.html" || fail "index.html: the home page lists no party card for Ana"
+grep -q 'class="rpg-card-title">Ana<' "$tmp/public/index.html" || fail "index.html: the home page lists no party card for Ana"
 grep -q 'href="../02-People/Party/Ana"' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "wikilink to Ana not resolved"
-grep -q 'class="callout quote ootd-voice' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "no QuoteBubbles speech bubble"
+grep -q 'class="callout quote rpg-voice' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "no QuoteBubbles speech bubble"
 observatory=$tmp/public/03-Locations/Observatory.html
 [[ -s $observatory ]] || fail "03-Locations/Observatory.html was not built"
 grep -qF 'The tide follows <span class="katex"><span class="katex-html"' "$observatory" ||
@@ -36,6 +36,27 @@ grep -qF '<span class="katex-display"><span class="katex"><span class="katex-htm
 sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article"
 grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
 ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
+
+edit_site_json() {
+    python3 -c 'import json, sys; path = sys.argv[1]; site = json.load(open(path)); site.update(json.loads(sys.argv[2])); open(path, "w").write(json.dumps(site, ensure_ascii=False, indent=2) + "\n")' "$@"
+}
+
+echo "== interface strings come from i18n/<language>.yaml, site.json's strings override single keys"
+grep -qF '>Latest session<' "$tmp/public/index.html" || fail "index.html: no string from i18n/en.yaml"
+cp -r "$wiki" "$tmp/override-wiki"
+edit_site_json "$tmp/override-wiki/site.json" '{"strings": {"latest_session": "Newest chapter"}}'
+"$ROOT/build.sh" "$tmp/override-wiki" --tree "$tree" --out "$tmp/override" >/dev/null
+grep -qF '>Newest chapter<' "$tmp/override/index.html" || fail "index.html: the override from site.json is not used"
+grep -qF '>Read the recap →<' "$tmp/override/index.html" || fail "index.html: an override hid the other strings"
+
+echo "== a string in neither i18n/ nor site.json fails the build and names both"
+cp -r "$wiki" "$tmp/xx-wiki"
+edit_site_json "$tmp/xx-wiki/site.json" '{"language": "xx"}'
+if "$ROOT/build.sh" "$tmp/xx-wiki" --tree "$tree" --out "$tmp/xx" >"$tmp/out" 2>&1; then
+    fail "a wiki in a language without strings was built"
+fi
+grep -qE 'no interface string "[a-z_]+" for language "xx": neither rpg-site.s i18n/xx.yaml \(no such file\) nor "strings" in site.json has it' "$tmp/out" ||
+    fail "the build error does not name the string, i18n/xx.yaml and site.json: $(tail -5 "$tmp/out")"
 
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"

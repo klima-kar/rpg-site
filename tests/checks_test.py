@@ -9,16 +9,16 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / ".github" / "scripts" / "checks.py"
-JOBS = ["test", "wiki", "wiki-version", "ootd", "checks"]
-PR_ONLY = "push=wiki,wiki-version,ootd"
+JOBS = ["test", "wiki", "wiki-version", "wiki-list", "wikis", "checks"]
+PR_ONLY = "push=wiki,wiki-version,wikis"
 
 
 def needs(**results: str) -> dict[str, dict]:
     return {job.replace("_", "-"): {"result": result, "outputs": {}} for job, result in results.items()}
 
 
-ALL_PASSED = needs(test="success", wiki="success", wiki_version="success", ootd="success")
-PUSH_RUN = needs(test="success", wiki="skipped", wiki_version="skipped", ootd="skipped")
+ALL_PASSED = needs(test="success", wiki="success", wiki_version="success", wiki_list="success", wikis="success")
+PUSH_RUN = needs(test="success", wiki="skipped", wiki_version="skipped", wiki_list="success", wikis="skipped")
 
 
 class ChecksGate(unittest.TestCase):
@@ -54,12 +54,16 @@ class ChecksGate(unittest.TestCase):
         self.assert_fails(proc, "wiki: failure")
         self.assert_fails(proc, "wiki-version: skipped, but skipping it is not allowed on pull_request")
 
+    def test_wiki_list_skipped_on_push(self):
+        proc = self.run_gate({**PUSH_RUN, **needs(wiki_list="skipped")}, "push")
+        self.assert_fails(proc, "wiki-list: skipped, but skipping it is not allowed on push")
+
     def test_cancelled(self):
         self.assert_fails(self.run_gate({**PUSH_RUN, **needs(test="cancelled")}, "push"), "test: cancelled")
 
     def test_pull_request_job_skipped_on_pull_request(self):
-        proc = self.run_gate({**ALL_PASSED, **needs(ootd="skipped")}, "pull_request")
-        self.assert_fails(proc, "ootd: skipped, but skipping it is not allowed on pull_request")
+        proc = self.run_gate({**ALL_PASSED, **needs(wikis="skipped")}, "pull_request")
+        self.assert_fails(proc, "wikis: skipped, but skipping it is not allowed on pull_request")
 
     def test_skipped_on_an_event_without_an_allow_list(self):
         proc = self.run_gate(PUSH_RUN, "merge_group")
@@ -79,7 +83,7 @@ class ChecksGate(unittest.TestCase):
         self.assert_fails(proc, "--allow-skip names wiki-verison, which is not a job of the workflow")
 
     def test_malformed_allow_skip_is_a_usage_error(self):
-        proc = self.run_gate(PUSH_RUN, "push", allow_skip=["wiki,ootd"])
+        proc = self.run_gate(PUSH_RUN, "push", allow_skip=["wiki,wikis"])
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
 
 
