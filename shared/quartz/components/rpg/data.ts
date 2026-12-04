@@ -10,20 +10,23 @@ import {
   pathToRoot,
   slugifyFilePath,
 } from "../../util/path"
-import { escapeRegex, layout, t } from "../../util/site"
+import { escapeRegex, layout, SiteLayout, t } from "../../util/site"
 
 const PLACEHOLDER = /(^|\/)placeholder\.webp$/
 
-export const SECTION_NOUNS: Record<string, string> = {
-  [layout.sessions_dir]: "session",
-  [layout.people_dir]: "person",
-  [layout.locations_dir]: "place",
-  [layout.items_dir]: "item",
-}
+export const SECTION_NOUNS = {
+  sessions_dir: "session",
+  people_dir: "person",
+  locations_dir: "place",
+  items_dir: "item",
+} satisfies Partial<Record<keyof SiteLayout, string>>
 export const DEFAULT_NOUN = "entry"
 
 export function sectionNoun(section: string): string {
-  return SECTION_NOUNS[section] ?? DEFAULT_NOUN
+  const dir = (Object.keys(SECTION_NOUNS) as (keyof typeof SECTION_NOUNS)[]).find(
+    (field) => layout[field] === section,
+  )
+  return dir ? SECTION_NOUNS[dir] : DEFAULT_NOUN
 }
 
 /**

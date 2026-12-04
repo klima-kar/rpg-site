@@ -69,6 +69,15 @@ fi
 grep -qE 'no interface string "[a-z_]+" for language "xx": neither rpg-site.s i18n/xx.yaml \(no such file\) nor "strings" in site.json has it' "$tmp/out" ||
     fail "the build error does not name the string, i18n/xx.yaml and site.json: $(tail -5 "$tmp/out")"
 
+echo "== a string in site.json that is not text fails the build"
+cp -r "$wiki" "$tmp/null-wiki"
+edit_site_json "$tmp/null-wiki/site.json" '{"strings": {"latest_session": null}}'
+if "$ROOT/build.sh" "$tmp/null-wiki" --tree "$tree" --out "$tmp/null" >"$tmp/out" 2>&1; then
+    fail "a wiki with a null string in site.json was built"
+fi
+grep -qF '"strings" in site.json: interface string "latest_session" is null, not text' "$tmp/out" ||
+    fail "the build error does not name the string that is not text: $(tail -5 "$tmp/out")"
+
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"
 echo 'export {}' >"$wiki/quartz/util/path.ts"
