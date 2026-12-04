@@ -8,6 +8,7 @@ import {
   imageHref,
   isSessionPage,
   pageTitle,
+  sectionNoun,
   sessionInfo,
 } from "./rpg/data"
 import { FullSlug, resolveRelative } from "../util/path"
@@ -24,13 +25,6 @@ export interface HomePageOptions {
 
 function isPage(file: QuartzPluginData, prefix: string): boolean {
   return !!file.slug?.startsWith(prefix) && !file.slug.endsWith("index")
-}
-
-const NOUNS: Record<string, string> = {
-  [layout.sessions_dir]: "session",
-  [layout.people_dir]: "person",
-  [layout.locations_dir]: "place",
-  [layout.items_dir]: "item",
 }
 
 export default ((opts?: Partial<HomePageOptions>) => {
@@ -150,7 +144,7 @@ export default ((opts?: Partial<HomePageOptions>) => {
                   href={href(file.slug!)}
                   title={text?.title || pageTitle(file)}
                   image={cover ? imageHref(slug, cover) : img(file)}
-                  kicker={n > 0 ? `${n} ${plural(n, NOUNS[section] ?? "entry")}` : undefined}
+                  kicker={n > 0 ? `${n} ${plural(n, sectionNoun(section))}` : undefined}
                   meta={text?.description || (file.frontmatter?.description as string | undefined)}
                   class="rpg-card-square"
                 />,

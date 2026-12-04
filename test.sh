@@ -45,9 +45,20 @@ echo "== interface strings come from i18n/<language>.yaml, site.json's strings o
 grep -qF '>Latest session<' "$tmp/public/index.html" || fail "index.html: no string from i18n/en.yaml"
 cp -r "$wiki" "$tmp/override-wiki"
 edit_site_json "$tmp/override-wiki/site.json" '{"strings": {"latest_session": "Newest chapter"}}'
+mkdir -p "$tmp/override-wiki/quartz/static"
+cp "$ROOT/tests/icon.svg" "$tmp/override-wiki/quartz/static/icon.svg"
 "$ROOT/build.sh" "$tmp/override-wiki" --tree "$tree" --out "$tmp/override" >/dev/null
 grep -qF '>Newest chapter<' "$tmp/override/index.html" || fail "index.html: the override from site.json is not used"
 grep -qF '>Read the recap →<' "$tmp/override/index.html" || fail "index.html: an override hid the other strings"
+
+echo "== the theme's icon.svg is drawn in the link-preview images"
+icon_centre=$(cd "$tree" && node -e '
+require("sharp")(process.argv[1]).extract({ left: 68, top: 68, width: 1, height: 1 }).removeAlpha().raw()
+  .toBuffer().then((pixel) => console.log(pixel.join(" ")))
+' "$tmp/override/03-Locations/Harbor-og-image.webp")
+read -r red green blue <<<"$icon_centre"
+((red > 190 && green > 130 && green < 190 && blue < 100)) ||
+    fail "Harbor-og-image.webp: the icon's centre is rgb($icon_centre), not the gold of tests/icon.svg"
 
 echo "== a string in neither i18n/ nor site.json fails the build and names both"
 cp -r "$wiki" "$tmp/xx-wiki"
@@ -57,6 +68,15 @@ if "$ROOT/build.sh" "$tmp/xx-wiki" --tree "$tree" --out "$tmp/xx" >"$tmp/out" 2>
 fi
 grep -qE 'no interface string "[a-z_]+" for language "xx": neither rpg-site.s i18n/xx.yaml \(no such file\) nor "strings" in site.json has it' "$tmp/out" ||
     fail "the build error does not name the string, i18n/xx.yaml and site.json: $(tail -5 "$tmp/out")"
+
+echo "== a string in site.json that is not text fails the build"
+cp -r "$wiki" "$tmp/null-wiki"
+edit_site_json "$tmp/null-wiki/site.json" '{"strings": {"latest_session": null}}'
+if "$ROOT/build.sh" "$tmp/null-wiki" --tree "$tree" --out "$tmp/null" >"$tmp/out" 2>&1; then
+    fail "a wiki with a null string in site.json was built"
+fi
+grep -qF '"strings" in site.json: interface string "latest_session" is null, not text' "$tmp/out" ||
+    fail "the build error does not name the string that is not text: $(tail -5 "$tmp/out")"
 
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"
