@@ -11,8 +11,10 @@ emojimap-sha256: 4a401cda0af66ffc38f5747a0fc6ad578affbda5296e36390daac194d3b39c2
 # upstream at this commit and checks it against emojimap-sha256.
 # Deviation from upstream (2026-11-25, rpg-tools#19): the commit is still d25a6eab, but package.json
 # dependency ranges are bumped for security (Dependabot high alerts): toml ^3.0.0 -> ^5.0.1 and
-# sharp ^0.34.5 -> ^0.35.5. Quartz code in quartz/ is unchanged. A future upstream bump must
-# re-apply these ranges (or take upstream's, if they are at least as new).
-# package-lock.json (2026-12-03, rpg-site#1): the lock the OotD wiki deployed with (klima-kar/OotD
-# abbbea7), so moving the wikis to rpg-site leaves their built sites byte-identical; only its root
-# package entry is core's. Dependency bumps go through rpg-site#2 with an OotD build comparison.
+# sharp ^0.34.5 -> ^0.35.5; satori ^0.19.1 -> ^0.33.5 (2026-12-03, moderate GHSA-wx4j-mvgx-mqwp;
+# it changes the OG images' line breaks and word spacing) with an override of satori's exact
+# fflate 0.7.3 to ^0.7.5 (moderate GHSA-px8p-9vwx-vf98). Quartz code in quartz/ is unchanged. A
+# future upstream bump must re-apply these ranges (or take upstream's, if they are at least as new).
+# package-lock.json: started (2026-12-03, rpg-site#1) as the lock the OotD wiki deployed with
+# (klima-kar/OotD abbbea7); since then changed only by reviewed bumps (rpg-site#14, #15), each with
+# an OotD build comparison in its pull request.

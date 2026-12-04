@@ -74,12 +74,12 @@ export default ((opts?: Partial<HomePageOptions>) => {
     const banner = img(fileData)
 
     return (
-      <div class="ootd-home">
-        <header class="ootd-hero">
-          {banner && <img class="ootd-hero-art" src={banner} alt="" />}
-          <div class="ootd-hero-text">
-            <h1 class="ootd-metal">{cfg.pageTitle}</h1>
-            <p class="ootd-hero-stats">
+      <div class="rpg-home">
+        <header class="rpg-hero">
+          {banner && <img class="rpg-hero-art" src={banner} alt="" />}
+          <div class="rpg-hero-text">
+            <h1 class="rpg-metal">{cfg.pageTitle}</h1>
+            <p class="rpg-hero-stats">
               <span>
                 <b>{sessions.length}</b> {plural(sessions.length, "session")}
               </span>
@@ -99,45 +99,45 @@ export default ((opts?: Partial<HomePageOptions>) => {
         </header>
 
         {latest && (
-          <section class="ootd-section">
-            <h2 class="ootd-label">{t("latest_session")}</h2>
-            <a class="ootd-latest" href={href(latest.file.slug!)}>
-              <div class="ootd-latest-media">
+          <section class="rpg-section">
+            <h2 class="rpg-label">{t("latest_session")}</h2>
+            <a class="rpg-latest" href={href(latest.file.slug!)}>
+              <div class="rpg-latest-media">
                 {img(latest.file) && <img src={img(latest.file)} alt="" />}
               </div>
-              <div class="ootd-latest-text">
-                <span class="ootd-kicker">
+              <div class="rpg-latest-text">
+                <span class="rpg-kicker">
                   {t("session_label", { n: latest.info.number })}
                   {latest.info.date && ` · ${latest.info.date}`}
                 </span>
                 <h3>{latest.info.title}</h3>
                 <p>{excerpt(ctx, latest.file)}</p>
-                <span class="ootd-more">{t("read_recap")}</span>
+                <span class="rpg-more">{t("read_recap")}</span>
               </div>
             </a>
           </section>
         )}
 
         {party.length > 0 && (
-          <section class="ootd-section">
-            <h2 class="ootd-label">{options.partyTitle}</h2>
-            <div class="ootd-grid ootd-grid-heroes">
+          <section class="rpg-section">
+            <h2 class="rpg-label">{options.partyTitle}</h2>
+            <div class="rpg-grid rpg-grid-heroes">
               {party.map((hero) => (
                 <Card
                   href={href(hero.slug!)}
                   title={pageTitle(hero).split(" ")[0]}
                   image={img(hero)}
                   meta={heroTagline(ctx, hero)}
-                  class="ootd-card-portrait"
+                  class="rpg-card-portrait"
                 />
               ))}
             </div>
           </section>
         )}
 
-        <section class="ootd-section">
-          <h2 class="ootd-label">{options.sectionsTitle}</h2>
-          <div class="ootd-grid ootd-grid-sections">
+        <section class="rpg-section">
+          <h2 class="rpg-label">{options.sectionsTitle}</h2>
+          <div class="rpg-grid rpg-grid-sections">
             {options.sections.flatMap((section) => {
               const file = allFiles.find((f) => f.slug === `${section}/index` || f.slug === section)
               if (!file) return []
@@ -152,7 +152,7 @@ export default ((opts?: Partial<HomePageOptions>) => {
                   image={cover ? imageHref(slug, cover) : img(file)}
                   kicker={n > 0 ? `${n} ${plural(n, NOUNS[section] ?? "entry")}` : undefined}
                   meta={text?.description || (file.frontmatter?.description as string | undefined)}
-                  class="ootd-card-square"
+                  class="rpg-card-square"
                 />,
               ]
             })}
@@ -160,7 +160,7 @@ export default ((opts?: Partial<HomePageOptions>) => {
         </section>
 
         {options.footerHtml && (
-          <p class="ootd-repo" dangerouslySetInnerHTML={{ __html: options.footerHtml }} />
+          <p class="rpg-repo" dangerouslySetInnerHTML={{ __html: options.footerHtml }} />
         )}
       </div>
     )

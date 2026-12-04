@@ -89,7 +89,7 @@ export function FolderCard({ l, node }: { l: Listing; node: TrieNode }) {
       image={cover}
       kicker={`${inside.length} ${plural(inside.length, "entry")}`}
       meta={meta}
-      class="ootd-card-folder"
+      class="rpg-card-folder"
       search={fold([title, meta, ...inside.map((f) => pageTitle(f))].join(" "))}
     />
   )
@@ -109,15 +109,15 @@ export function guestsOf(l: Listing, name: string, section: string): QuartzPlugi
 
 export function FilterBox({ total, label }: { total: number; label: string }) {
   return (
-    <div class="ootd-filter">
+    <div class="rpg-filter">
       <input
-        class="ootd-filter-input"
+        class="rpg-filter-input"
         type="search"
         placeholder={label}
         aria-label={label}
         autocomplete="off"
       />
-      <span class="ootd-filter-count" aria-live="polite" data-total={total}></span>
+      <span class="rpg-filter-count" aria-live="polite" data-total={total}></span>
     </div>
   )
 }
@@ -154,7 +154,7 @@ export function groupChildren(l: Listing, folder: TrieNode): Group[] | undefined
 
 export function ChildCards({ l, nodes }: { l: Listing; nodes: TrieNode[] }) {
   return (
-    <div class="ootd-grid ootd-grid-pages">
+    <div class="rpg-grid rpg-grid-pages">
       {nodes.map((node) =>
         node.isFolder ? (
           <FolderCard l={l} node={node} />
@@ -168,7 +168,7 @@ export function ChildCards({ l, nodes }: { l: Listing; nodes: TrieNode[] }) {
 
 export function SectionNav({ names }: { names: string[] }) {
   return (
-    <nav class="ootd-arc-nav" aria-label={t("sections_nav")}>
+    <nav class="rpg-arc-nav" aria-label={t("sections_nav")}>
       {names.map((name) => (
         <a href={`#${sectionId(name)}`}>{name}</a>
       ))}
@@ -189,8 +189,8 @@ export function GroupSections({
   return (
     <>
       {groups.map((group) => (
-        <section class="ootd-arc" id={sectionId(group.name)} data-ootd-section>
-          <header class="ootd-arc-head">
+        <section class="rpg-arc" id={sectionId(group.name)} data-rpg-section>
+          <header class="rpg-arc-head">
             <Heading>{group.name}</Heading>
           </header>
           <ChildCards l={l} nodes={group.nodes} />
