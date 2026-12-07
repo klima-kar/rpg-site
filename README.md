@@ -3,7 +3,7 @@
 Every campaign wiki is a [Quartz](https://quartz.jzhao.xyz/) v4 site. This repo holds the Quartz code
 and the shared components; a wiki holds only its content, its theme and `site.json`, and builds and
 deploys itself by calling [`wiki.yml`](.github/workflows/wiki.yml) from here. Nothing is copied into
-the wikis, so a change here reaches every wiki on its next build. Plan: klima-kar/rpg-tools#47.
+the wikis, so a change here reaches every wiki on its next build.
 
 ## The three layers
 
