@@ -3,7 +3,7 @@
 Publiczne repo: wspólny kod strony Quartz dla wiki kampanii (`core/` = upstream Quartz v4, `shared/` = wspólne
 komponenty i poprawki, `i18n/`, motyw startowy `theme/`), skrypt `build.sh` i reusable workflow
 `.github/workflows/wiki.yml`, którym każda wiki buduje i wdraża swoją stronę na GitHub Pages. Opis warstw,
-`site.json` i użycia w wiki: `README.md`. Plan: klima-kar/rpg-tools#47.
+`site.json` i użycia w wiki: `README.md`.
 
 ## Polecenia
 
