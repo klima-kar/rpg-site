@@ -30,21 +30,6 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 3
-    ignore:
-      # WHY: @types/hast 3.0.5 types Properties.className as string[]; upstream Quartz
-      # (core/quartz/plugins/transformers/ofm.ts) assigns a string, so tsc fails. Drop on an
-      # upstream bump that fixes it.
-      - dependency-name: "@types/hast"
-        versions: [">=3.0.5"]
-      # WHY: satori 0.64 lays out the link-preview images differently (text past the right
-      # margin, the footer with date and reading time cut off); needs a check of
-      # shared/quartz/plugins/emitters/ogImage.tsx first.
-      - dependency-name: "satori"
-        versions: [">=0.34.0"]
-      # WHY: TypeScript 7 removes moduleResolution "node" and needs changes in the verbatim
-      # upstream core/ (unresolvable subpath imports, implicit any); wait for upstream Quartz.
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         patterns:
