@@ -21,6 +21,7 @@ import { write } from "./helpers"
 import { BuildCtx } from "../../util/ctx"
 import { QuartzPluginData } from "../vfile"
 import fs from "node:fs/promises"
+import { cloneElement } from "preact"
 import { styleText } from "util"
 
 const defaultOptions: SocialImageOptions = {
@@ -45,7 +46,7 @@ async function generateSocialImage(
     console.warn(styleText("yellow", `Warning: Could not find icon at ${iconPath}`))
   }
 
-  const imageComponent = userOpts.imageStructure({
+  const structure = userOpts.imageStructure({
     cfg,
     userOpts,
     title,
@@ -53,6 +54,11 @@ async function generateSocialImage(
     fonts,
     fileData,
     iconBase64,
+  })
+  // WHY: satori 0.64 lays boxes out as content-box, so a root of width/height 100% with
+  // padding (upstream defaultImage) overflows the image and pushes its edges out of frame.
+  const imageComponent = cloneElement(structure, {
+    style: { boxSizing: "border-box", ...structure.props.style },
   })
 
   const svg = await satori(imageComponent, {
