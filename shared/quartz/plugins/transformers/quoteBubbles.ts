@@ -120,13 +120,11 @@ export const QuoteBubbles: QuartzTransformerPlugin = () => {
               child.children = children
               const props = child.data!.hProperties as Record<string, unknown>
               props.className = [
-                String(props.className ?? ""),
+                ...[props.className ?? []].flat(),
                 "rpg-voice",
                 side,
-                image ? "" : "rpg-voice-noportrait",
+                ...(image ? [] : ["rpg-voice-noportrait"]),
               ]
-                .join(" ")
-                .trim()
             }
           }
           visitParent(tree)
