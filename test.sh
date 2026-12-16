@@ -62,7 +62,7 @@ read -r red green blue <<<"$icon_centre"
 
 echo "== the link-preview image keeps its footer (date, reading time) inside the frame"
 footer_ink=$(cd "$tree" && node -e '
-require("sharp")(process.argv[1]).greyscale().raw().toBuffer({ resolveWithObject: true }).then(({ data, info }) => {
+require("sharp")(process.argv[1]).removeAlpha().greyscale().raw().toBuffer({ resolveWithObject: true }).then(({ data, info }) => {
   const background = data[5 * info.width + 5]
   let ink = 0
   for (let y = 550; y < 600; y++)
