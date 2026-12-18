@@ -9,7 +9,7 @@ the wikis, so a change here reaches every wiki on its next build.
 
 | Layer | Where | Owner |
 |---|---|---|
-| **Core** | `core/`: upstream Quartz v4 at the commit in `UPSTREAM`: code verbatim (`quartz/`, `tsconfig.json`, `globals.d.ts`, `index.d.ts`), `package.json` for its dependencies (ranges bumped for security) and the one `package-lock.json` every wiki builds with (see `UPSTREAM`) | rpg-site |
+| **Core** | `core/`: upstream Quartz v4 at the commit in `UPSTREAM` with this repo's own edits (`quartz/`, `tsconfig.json`, `globals.d.ts`, `index.d.ts`), `package.json` for its dependencies (ranges bumped for security) and the one `package-lock.json` every wiki builds with (see `UPSTREAM`) | rpg-site |
 | **Shared** | `shared/`: files added to core or replacing core files (they win over `core/`) | rpg-site |
 | **Theme** | in the wiki repo: `quartz.config.ts` (title, locale, base URL, fonts, colours, plugins), `quartz.layout.ts` (which components go where, the home page's headings and closing text, tile covers), `quartz/styles/custom.scss` (extra tokens), `quartz/components/styles/theme.scss` (the cards, home page and folder pages), `quartz/static/` icons and images, banner and covers in `content/` | the wiki |
 
@@ -134,11 +134,12 @@ line in `.github/wikis.json`.
 
 1. In a clone of `jackyzha0/quartz` (branch `v4`): `git diff <old>..<new> --stat -- quartz package.json`.
    Keep the ranges and `overrides` listed in `UPSTREAM` when they are newer than upstream's.
-2. Replace `core/` with the new commit's files:
+2. Save this repo's edits to `core/`: `mkdir old && git -C <quartz clone> archive <old> quartz | tar -C old -xf -`,
+   then `diff -ru old/quartz core/quartz > core.patch`. Replace `core/` with the new commit's files:
    `git archive <new> quartz tsconfig.json globals.d.ts index.d.ts package.json | tar -C core -xf -`
    after `rm -r core/*` (keep `core/package-lock.json`), then `rm core/quartz/util/emojimap.json`;
    refresh the lock in `core/` (`npm install`), update `UPSTREAM` (commit and `emojimap-sha256`).
-3. For every upstream change to a file that `shared/` replaces
+3. Re-apply the saved edits to `core/`. For every upstream change to a file that `shared/` replaces
    (`git diff <old>..<new> --name-only` against `find shared -type f`), apply it to the `shared/` copy.
 4. The pull request's `wikis` job shows what the bump changes in each listed wiki's built site.
 

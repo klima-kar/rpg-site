@@ -1,4 +1,4 @@
-# The Quartz core in core/ is upstream Quartz v4 at this commit: verbatim, except that the
+# The Quartz core in core/ is upstream Quartz v4 at this commit plus this repo's own edits; the
 # dependency ranges in package.json are bumped for security and the lock is its own (see below).
 repo: https://github.com/jackyzha0/quartz
 branch: v4
