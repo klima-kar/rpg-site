@@ -60,6 +60,19 @@ read -r red green blue <<<"$icon_centre"
 ((red > 190 && green > 130 && green < 190 && blue < 100)) ||
     fail "Harbor-og-image.webp: the icon's centre is rgb($icon_centre), not the gold of tests/icon.svg"
 
+echo "== the link-preview image keeps its footer (date, reading time) inside the frame"
+footer_ink=$(cd "$tree" && node -e '
+require("sharp")(process.argv[1]).removeAlpha().greyscale().raw().toBuffer({ resolveWithObject: true }).then(({ data, info }) => {
+  const background = data[5 * info.width + 5]
+  let ink = 0
+  for (let y = 550; y < 600; y++)
+    for (let x = 40; x < 500; x++) if (Math.abs(data[y * info.width + x] - background) > 40) ink++
+  console.log(ink)
+})
+' "$tmp/override/03-Locations/Harbor-og-image.webp")
+((footer_ink > 500)) ||
+    fail "Harbor-og-image.webp: no date and reading time at the bottom ($footer_ink dark pixels), the layout overflows the image"
+
 echo "== a string in neither i18n/ nor site.json fails the build and names both"
 cp -r "$wiki" "$tmp/xx-wiki"
 edit_site_json "$tmp/xx-wiki/site.json" '{"language": "xx"}'
