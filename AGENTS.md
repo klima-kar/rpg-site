@@ -18,8 +18,8 @@ python3 compare-builds.py A B      # dwa buildy identyczne bajt w bajt (poza num
 
 - **Repo jest publiczne:** żadnych sekretów, danych prywatnych ani treści kampanii (spoilerów MG, plików prywatnego
   repo kampanii). Dane testowe tylko syntetyczne (`tests/wiki`).
-- **`core/` to upstream:** kod w `core/quartz/` zostaje dosłowną kopią commita z `UPSTREAM`; zmiany idą do
-  `shared/` (plik o tej samej ścieżce wygrywa). Bump upstream: `README.md` › Bumping upstream Quartz.
+- **`core/` to Quartz z `UPSTREAM`** z naszymi poprawkami (wolno edytować wprost). Bump upstream: `README.md` ›
+  Bumping upstream Quartz.
 - **Zależności:** jeden lock `core/package-lock.json` dla wszystkich wiki; zmiana zależności to osobny PR
   z porównaniem buildów wiki z `.github/wikis.json` (job `wikis` w CI pokazuje różnicę w podsumowaniu).
 - **Zmiana wyglądu lub treści strony wiki** (różnica w jobie `wikis`) musi być zamierzona i opisana w PR.
