@@ -155,7 +155,7 @@ export const CustomOgImages: QuartzEmitterPlugin<Partial<SocialImageOptions>> = 
       return {
         additionalHead: [
           (pageData) => {
-            const isRealFile = pageData.filePath !== undefined
+            const sourceFile = pageData.relativePath
             const cover = coverImage(pageData)
             const userDefinedOgImagePath = cover
               ? isAbsoluteURL(cover)
@@ -163,8 +163,8 @@ export const CustomOgImages: QuartzEmitterPlugin<Partial<SocialImageOptions>> = 
                 : `https://${baseUrl}/${slugifyFilePath(cover as FilePath)}`
               : undefined
 
-            const generatedOgImagePath = isRealFile
-              ? `https://${baseUrl}/${pageData.slug!}-og-image.webp`
+            const generatedOgImagePath = sourceFile
+              ? `https://${baseUrl}/${slugifyFilePath(sourceFile)}-og-image.webp`
               : `https://${baseUrl}/static/og-image.png`
 
             const ogImagePath = userDefinedOgImagePath ?? generatedOgImagePath

@@ -12,10 +12,10 @@ const WORKFLOWS = path.join(ROOT, ".github", "workflows")
 const CALLERS =
   "the wikis' platform.yml and rpg-tools templates/new-campaign, which call wiki.yml@main"
 const INPUTS_CALLERS_USE = {
-  deploy: "boolean",
-  refresh: "boolean",
-  "extra-files": "string",
-  "node-version": "string",
+  deploy: { type: "boolean", default: true },
+  refresh: { type: "boolean", default: false },
+  "extra-files": { type: "string", default: "" },
+  "node-version": { type: "string" },
 }
 const PERMISSIONS_CALLERS_GRANT = {
   contents: ["read"],
@@ -41,8 +41,10 @@ test("no file is in both core/ and shared/, where one copy would never be built"
 })
 
 test("wiki.yml keeps the inputs its callers pass", () => {
-  for (const [name, type] of Object.entries(INPUTS_CALLERS_USE)) {
-    assert.strictEqual(inputs[name]?.type, type, `input ${name}: first change ${CALLERS}`)
+  for (const [name, expected] of Object.entries(INPUTS_CALLERS_USE)) {
+    for (const [field, value] of Object.entries(expected)) {
+      assert.strictEqual(inputs[name]?.[field], value, `input ${name}: first change ${CALLERS}`)
+    }
   }
 })
 
@@ -66,13 +68,14 @@ test("wiki.yml asks its callers for nothing new", () => {
 test("the workflows use no secret besides GITHUB_TOKEN", () => {
   for (const file of fs.readdirSync(WORKFLOWS)) {
     const text = fs.readFileSync(path.join(WORKFLOWS, file), "utf-8")
-    const used = [...text.matchAll(/\bsecrets(?:\.(\w+)|\s*[:[]|\))/g)].filter(
-      ([, name]) => name !== "GITHUB_TOKEN",
-    )
-    assert.deepStrictEqual(
-      used.map(([match]) => match),
-      [],
-      file,
-    )
+    const used = [...text.matchAll(/\$\{\{.*?\}\}/gs)]
+      .map(([expression]) => expression.replaceAll("secrets.GITHUB_TOKEN", ""))
+      .filter((expression) => /\bsecrets\b/.test(expression))
+    assert.deepStrictEqual(used, [], file)
+    const workflow = yaml.load(text)
+    assert(!workflow.on.workflow_call?.secrets, `${file} asks its callers for secrets`)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      assert(!job.secrets, `${file}: job ${id} passes secrets on`)
+    }
   }
 })

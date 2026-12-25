@@ -100,9 +100,11 @@ mkdir "$tmp/twin-wiki/content/03-Locations/Cave"
 echo 'A cave.' >"$tmp/twin-wiki/content/03-Locations/Cave.md"
 echo 'A lake.' >"$tmp/twin-wiki/content/03-Locations/Cave/Lake.md"
 "$ROOT/build.sh" "$tmp/twin-wiki" --tree "$tree" --out "$tmp/twin" >/dev/null
-for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03-Locations/Cave/index"'; do
+for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03-Locations/Cave/index"' \
+    'content="https://test.example.com/03-Locations/Cave-og-image.webp"'; do
     grep -qF "$want" "$tmp/twin/03-Locations/Cave/index.html" || fail "03-Locations/Cave/index.html: no $want"
 done
+[[ -s $tmp/twin/03-Locations/Cave-og-image.webp ]] || fail "03-Locations/Cave-og-image.webp was not built"
 
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"
