@@ -44,7 +44,6 @@ jobs:
       extra-files: |
         site.json
         quartz.config.ts
-    # WHY: GitHub checks the permissions of every job in the called workflow, the skipped deploy job included.
     permissions:
       contents: read
       pages: write
@@ -130,7 +129,7 @@ jobs:
         with:
           repository: ${{ matrix.wiki.repository }}
           ref: ${{ matrix.wiki.ref }}
-          fetch-depth: 0 # WHY: Quartz takes page dates from the wiki's git history.
+          fetch-depth: 0
           path: wiki
           persist-credentials: false
 
