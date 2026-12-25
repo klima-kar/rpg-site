@@ -1,3 +1,4 @@
+# core/ is this commit plus our own edits: a bump merges upstream's changes into it, never replaces it.
 repo: https://github.com/jackyzha0/quartz
 branch: v4
 commit: d25a6eabf96751ffca56f8a8139272def7a65041
