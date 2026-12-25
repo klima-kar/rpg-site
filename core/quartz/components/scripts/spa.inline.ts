@@ -2,8 +2,6 @@ import micromorph from "micromorph"
 import { FullSlug, RelativeURL, getFullSlug, normalizeRelativeURLs } from "../../util/path"
 import { fetchCanonical } from "./util"
 
-// adapted from `micromorph`
-// https://github.com/natemoo-re/micromorph
 const NODE_TYPE_ELEMENT = 1
 let announcer = document.createElement("route-announcer")
 const isElement = (target: EventTarget | null): target is Element =>
@@ -64,6 +62,11 @@ async function _navigate(url: URL, isBack: boolean = false) {
   p = p || new DOMParser()
   const contents = await fetchCanonical(url)
     .then((res) => {
+      // WHY: GitHub Pages redirects folder pages to a trailing slash; keep it so relative links resolve
+      const finalUrl = new URL(res.url)
+      if (finalUrl.origin === url.origin && finalUrl.pathname !== url.pathname) {
+        url = new URL(finalUrl.pathname + url.search + url.hash, url.origin)
+      }
       const contentType = res.headers.get("content-type")
       if (contentType?.startsWith("text/html")) {
         return res.text()
@@ -77,11 +80,9 @@ async function _navigate(url: URL, isBack: boolean = false) {
 
   if (!contents) return
 
-  // notify about to nav
   const event: CustomEventMap["prenav"] = new CustomEvent("prenav", { detail: {} })
   document.dispatchEvent(event)
 
-  // cleanup old
   cleanupFns.forEach((fn) => fn())
   cleanupFns.clear()
 
@@ -101,10 +102,8 @@ async function _navigate(url: URL, isBack: boolean = false) {
   announcer.dataset.persist = ""
   html.body.appendChild(announcer)
 
-  // morph body
   await micromorph(document.body, html.body)
 
-  // scroll into place and add history
   if (!isBack) {
     if (url.hash) {
       const el = document.getElementById(decodeURIComponent(url.hash.substring(1)))
@@ -114,14 +113,12 @@ async function _navigate(url: URL, isBack: boolean = false) {
     }
   }
 
-  // now, patch head, re-executing scripts
   const elementsToRemove = document.head.querySelectorAll(":not([data-persist])")
   elementsToRemove.forEach((el) => el.remove())
   const elementsToAdd = html.head.querySelectorAll(":not([data-persist])")
   elementsToAdd.forEach((el) => document.head.appendChild(el))
 
-  // delay setting the url until now
-  // at this point everything is loaded so changing the url should resolve to the correct addresses
+  // WHY: the URL changes only now, after the morph, so relative addresses resolve against the new page.
   if (!isBack) {
     history.pushState({}, "", url)
   }
@@ -149,7 +146,6 @@ function createRouter() {
   if (typeof window !== "undefined") {
     window.addEventListener("click", async (event) => {
       const { url } = getOpts(event) ?? {}
-      // dont hijack behaviour, just let browser act normally
       if (!url || event.ctrlKey || event.metaKey) return
       event.preventDefault()
 

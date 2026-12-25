@@ -1,16 +1,6 @@
-# The Quartz core in core/ is upstream Quartz v4 at this commit plus this repo's own edits; the
-# dependency ranges in package.json are bumped for security and the lock is its own (see below).
 repo: https://github.com/jackyzha0/quartz
 branch: v4
 commit: d25a6eabf96751ffca56f8a8139272def7a65041
 date: 2026-04-20
 subject: fix(citations): correct URL for CSL locales (#2377)
 emojimap-sha256: 4a401cda0af66ffc38f5747a0fc6ad578affbda5296e36390daac194d3b39c23
-# Copied: quartz/, tsconfig.json, globals.d.ts, index.d.ts, package.json (its dependencies).
-# Left out: quartz/util/emojimap.json (15 MB of base64 emoji images); build.sh downloads it from
-# upstream at this commit and checks it against emojimap-sha256.
-# Dependency ranges in core/package.json to keep on an upstream bump (or take upstream's, if they
-# are at least as new): toml ^5.0.1, sharp ^0.35.5, satori ^0.64.3, and the override of satori's
-# fflate to ^0.7.5.
-# package-lock.json: the one lock every wiki builds with; it changes only through reviewed bumps,
-# each with a build comparison of the wikis in .github/wikis.json in its pull request.
