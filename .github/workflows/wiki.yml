@@ -8,7 +8,9 @@ on:
         type: boolean
         default: true
       refresh:
-        description: nightly refresh - skip build and deploy when the live site was built from this rpg-site and wiki commit
+        description: >-
+          nightly refresh - skip build and deploy when the live site was built from this rpg-site and wiki commit
+          (GitHub silently disables a public repo's schedule after 60 days without activity; re-enable it in the Actions tab)
         type: boolean
         default: false
       extra-files:

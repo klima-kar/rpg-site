@@ -2,5 +2,5 @@
   "extra_exclude": ["/tests/wiki/"],
   "extra_forbidden_patterns": ["*.md"],
   "allow_names": ["/README.md", "/AGENTS.md", "/tests/wiki/**"],
-  "max_total_bytes": 14000
+  "max_total_bytes": 1500
 }

@@ -11,6 +11,6 @@ sed -i -e 's/@@NAME@@/Test Campaign/' -e 's/@@LOCALE@@/en-US/' -e 's/@@BASE_HOST
     -e 's/@@HOME_PARTY@@/Party/' -e 's/@@HOME_SECTIONS@@/Sections/' \
     "$out/quartz.config.ts" "$out/quartz.layout.ts"
 if grep -n '@@' "$out/quartz.config.ts" "$out/quartz.layout.ts"; then
-    echo "starter-wiki.sh: theme placeholders left unfilled" >&2
+    echo "starter-wiki.sh: theme placeholders left unfilled (fill a new one here and in rpg-tools new-campaign)" >&2
     exit 1
 fi

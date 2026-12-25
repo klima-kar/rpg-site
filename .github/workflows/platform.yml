@@ -188,7 +188,7 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
           if [[ $status != 0 ]]; then
-            echo "::warning title=$WIKI_NAME::the $WIKI_NAME site built with this pull request differs from the base branch's (see the job summary)"
+            echo "::warning title=$WIKI_NAME::the $WIKI_NAME site built with this pull request differs from the base branch's (see the job summary): intended? describe the change in the pull request"
           fi
 
   checks:
