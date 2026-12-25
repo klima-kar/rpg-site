@@ -124,8 +124,6 @@ jobs:
           STARTER_WIKI: ${{ inputs.starter-wiki }}
         run: |
           set -euo pipefail
-          # WHY: Quartz embeds the build tree's absolute path in inline CSS source maps; building in the
-          # workspace, where wikis built in-repo before, keeps their output byte-identical.
           mv .rpg-site "$RUNNER_TEMP/rpg-site"
           wiki=$RUNNER_TEMP/wiki
           mkdir "$wiki"
