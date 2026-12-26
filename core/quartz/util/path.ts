@@ -215,7 +215,11 @@ export function getAllSegmentPrefixes(tags: string): string[] {
 
 export interface TransformOptions {
   strategy: "absolute" | "relative" | "shortest"
-  allSlugs: FullSlug[]
+  slugsByFileName: Map<string, FullSlug[]>
+}
+
+export function groupByFileName(slugs: FullSlug[]): Map<string, FullSlug[]> {
+  return Map.groupBy(slugs, (slug) => slug.split("/").at(-1)!)
 }
 
 export function transformLink(src: FullSlug, target: string, opts: TransformOptions): RelativeURL {
@@ -230,13 +234,9 @@ export function transformLink(src: FullSlug, target: string, opts: TransformOpti
     let [targetCanonical, targetAnchor] = splitAnchor(canonicalSlug)
 
     if (opts.strategy === "shortest") {
-      const matchingFileNames = opts.allSlugs.filter((slug) => {
-        const parts = slug.split("/")
-        const fileName = parts.at(-1)
-        return targetCanonical === fileName
-      })
+      const matchingFileNames = opts.slugsByFileName.get(targetCanonical)
 
-      if (matchingFileNames.length === 1) {
+      if (matchingFileNames?.length === 1) {
         const targetSlug = matchingFileNames[0]
         return (resolveRelative(src, targetSlug) + targetAnchor) as RelativeURL
       }
