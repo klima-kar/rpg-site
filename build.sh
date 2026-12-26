@@ -10,7 +10,7 @@ TREE_MARK=.rpg-site-tree
 
 usage() {
     cat <<'EOF'
-Usage: build.sh WIKI [--out DIR] [--tree DIR] [--check-only] [--ignore-site-code] [-- QUARTZ_ARGS...]
+Usage: build.sh WIKI [--out DIR] [--tree DIR] [--check-only | --no-check] [--ignore-site-code] [-- QUARTZ_ARGS...]
 
 Builds a campaign wiki with this repo's Quartz: core/, then shared/ and i18n/, then the wiki's
 theme (quartz.config.ts, quartz.layout.ts, site.json, quartz/components/styles/theme.scss,
@@ -20,6 +20,7 @@ quartz/styles/custom.scss, quartz/static/), with the content from WIKI/content.
   --tree DIR     build tree with its node_modules, reused between runs; must be empty or an
                  earlier build tree (default: $RPG_SITE_TREE or .work/tree in this repo)
   --check-only   lay out the tree, install, typecheck and format-check the theme; no build
+  --no-check     build without the typecheck and the format check (a rebuild of code they already passed)
   --ignore-site-code
                  warn about, instead of refusing, a wiki that still holds a synced copy of the
                  site code (only its theme is used either way)
@@ -32,12 +33,13 @@ die() {
     exit 1
 }
 
-wiki="" out="" tree="${RPG_SITE_TREE:-$ROOT/.work/tree}" check_only=false ignore_site_code=false quartz_args=()
+wiki="" out="" tree="${RPG_SITE_TREE:-$ROOT/.work/tree}" check_only=false check=true ignore_site_code=false quartz_args=()
 while [[ $# -gt 0 ]]; do
     case $1 in
         --out) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; out=$2; shift 2 ;;
         --tree) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; tree=$2; shift 2 ;;
         --check-only) check_only=true; shift ;;
+        --no-check) check=false; shift ;;
         --ignore-site-code) ignore_site_code=true; shift ;;
         -h | --help) usage; exit 0 ;;
         --) shift; quartz_args=("$@"); break ;;
@@ -46,6 +48,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 [[ -n $wiki ]] || { usage >&2; exit 2; }
+[[ $check_only == false || $check == true ]] || { usage >&2; exit 2; }
 [[ -d $wiki/content ]] || die "$wiki/content is missing"
 wiki=$(cd "$wiki" && pwd)
 out=${out:-$wiki/public}
@@ -178,10 +181,12 @@ mapfile -t theme < <(theme_files)
 mapfile -t formatted < <(printf '%s\n' "${theme[@]}" | grep -E '\.(ts|tsx|scss|json)$')
 install_deps
 lay_out_tree
-echo "typecheck"
-(cd "$tree" && node_modules/.bin/tsc --noEmit)
-echo "format check: the wiki's theme"
-(cd "$tree" && node_modules/.bin/prettier --config "$ROOT/.prettierrc" --check "${formatted[@]}")
+if [[ $check == true ]]; then
+    echo "typecheck"
+    (cd "$tree" && node_modules/.bin/tsc --noEmit)
+    echo "format check: the wiki's theme"
+    (cd "$tree" && node_modules/.bin/prettier --config "$ROOT/.prettierrc" --check "${formatted[@]}")
+fi
 if [[ $check_only == true ]]; then
     exit 0
 fi
