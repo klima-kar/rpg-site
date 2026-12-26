@@ -54,6 +54,18 @@ cp "$ROOT/tests/icon.svg" "$tmp/override-wiki/quartz/static/icon.svg"
 grep -qF '>Newest chapter<' "$tmp/override/index.html" || fail "index.html: the override from site.json is not used"
 grep -qF '>Read the recap →<' "$tmp/override/index.html" || fail "index.html: an override hid the other strings"
 
+echo "== the card counter and yes/no metadata are in the wiki's language"
+cp -r "$wiki" "$tmp/words-wiki"
+printf -- '---\ncatalog: true\nalive: true\nretired: false\n---\n' >"$tmp/words-wiki/content/02-People/Everyone.md"
+for words in 'en|{shown} of {total}|Yes|No' 'pl|{shown} z {total}|Tak|Nie'; do
+    IFS='|' read -r language counter yes no <<<"$words"
+    edit_site_json "$tmp/words-wiki/site.json" "{\"language\": \"$language\"}"
+    "$ROOT/build.sh" "$tmp/words-wiki" --tree "$tree" --out "$tmp/words-$language" >/dev/null
+    for want in "data-format=\"$counter\"" "class=\"field-value\">$yes<" "class=\"field-value\">$no<"; do
+        grep -qF -- "$want" "$tmp/words-$language/02-People/Everyone.html" || fail "Everyone.html ($language): no $want"
+    done
+done
+
 echo "== the theme's icon.svg is drawn in the link-preview images"
 icon_centre=$(cd "$tree" && node -e '
 require("sharp")(process.argv[1]).extract({ left: 68, top: 68, width: 1, height: 1 }).removeAlpha().raw()

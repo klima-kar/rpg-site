@@ -76,7 +76,7 @@ function formatFieldValue(value: unknown): string | JSX.Element | (string | JSX.
   }
 
   if (typeof value === "boolean") {
-    return value ? "Yes" : "No"
+    return value ? t("value_true") : t("value_false")
   }
 
   if (typeof value === "number") {

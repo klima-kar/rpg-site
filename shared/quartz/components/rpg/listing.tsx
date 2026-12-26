@@ -117,7 +117,12 @@ export function FilterBox({ total, label }: { total: number; label: string }) {
         aria-label={label}
         autocomplete="off"
       />
-      <span class="rpg-filter-count" aria-live="polite" data-total={total}></span>
+      <span
+        class="rpg-filter-count"
+        aria-live="polite"
+        data-total={total}
+        data-format={t("filter_count")}
+      ></span>
     </div>
   )
 }

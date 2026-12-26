@@ -41,7 +41,10 @@ function bindFilters() {
         chip.setAttribute("aria-pressed", String(chip.dataset.tag === activeTag))
       }
       if (count) {
-        count.textContent = words.length || activeTag ? `${shown} z ${cards.length}` : ""
+        const text = count.dataset
+          .format!.replace("{shown}", String(shown))
+          .replace("{total}", String(cards.length))
+        count.textContent = words.length || activeTag ? text : ""
       }
     }
 
