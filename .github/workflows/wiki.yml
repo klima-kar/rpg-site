@@ -48,12 +48,6 @@ jobs:
       rpg-site-repository: ${{ steps.version.outputs.repository }}
       rpg-site-sha: ${{ steps.version.outputs.sha }}
     steps:
-      - name: Checkout the wiki
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # WHY: Quartz takes page dates from the wiki's git history.
-          persist-credentials: false
-
       - name: rpg-site version
         id: version
         env:
@@ -91,16 +85,21 @@ jobs:
             echo "### wiki: the live site is current (rpg-site ${SITE_SHA:0:7}, wiki ${GITHUB_SHA:0:7}), nothing built" >>"$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Checkout the wiki
+        id: checkout-wiki
+        if: steps.refresh.outputs.skip != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # WHY: Quartz takes page dates from the wiki's git history.
+          persist-credentials: false
+
       - name: Guards
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: steps.checkout-wiki.outcome == 'success' && github.event_name == 'pull_request'
         uses: klima-kar/platform-ci/actions/guards@main
 
       - name: Checkout rpg-site
         id: checkout-site
-        if: >-
-          ${{ !cancelled() && steps.version.outcome == 'success'
-          && (steps.refresh.outcome == 'success' || steps.refresh.outcome == 'skipped')
-          && steps.refresh.outputs.skip != 'true' }}
+        if: ${{ !cancelled() && steps.checkout-wiki.outcome == 'success' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.version.outputs.repository }}
