@@ -1,10 +1,8 @@
-import FlexSearch, { DefaultDocumentSearchResults } from "flexsearch"
-import { ContentDetails } from "../../plugins/emitters/contentIndex"
+import FlexSearch, { DefaultDocumentSearchResults, FieldOptions } from "flexsearch"
 import { registerEscapeHandler, removeAllChildren } from "./util"
 import { FullSlug, normalizeRelativeURLs, resolveRelative } from "../../util/path"
 
 interface Item {
-  id: number
   slug: FullSlug
   title: string
   content: string
@@ -61,27 +59,22 @@ const encoder = (str: string): string[] => {
   return tokens
 }
 
-let index = new FlexSearch.Document<Item>({
-  encode: encoder,
-  document: {
-    id: "id",
-    tag: "tags",
-    index: [
-      {
-        field: "title",
-        tokenize: "forward",
-      },
-      {
-        field: "content",
-        tokenize: "forward",
-      },
-      {
-        field: "tags",
-        tokenize: "forward",
-      },
-    ],
-  },
-})
+type SearchIndex = InstanceType<typeof FlexSearch.Document<Item>>
+const createIndex = (fields: string[]): SearchIndex =>
+  new FlexSearch.Document<Item>({
+    encode: encoder,
+    document: {
+      id: "slug",
+      tag: "tags",
+      index: fields.map((field): FieldOptions<Item> => ({ field, tokenize: "forward" })),
+    },
+  })
+
+const titleIndex = createIndex(["title", "tags"])
+const textIndex = createIndex(["content"])
+const texts: Map<FullSlug, string> = new Map()
+const textStallMs = 15_000
+const indexingSliceMs = 30
 
 const p = new DOMParser()
 const fetchContentCache: Map<FullSlug, Element[]> = new Map()
@@ -187,7 +180,7 @@ function highlightHTML(searchTerm: string, el: HTMLElement) {
   return html.body
 }
 
-async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: ContentIndex) {
+function setupSearch(searchElement: Element, currentSlug: FullSlug) {
   const container = searchElement.querySelector(".search-container") as HTMLElement
   if (!container) return
 
@@ -202,7 +195,12 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
   const searchLayout = searchElement.querySelector(".search-layout") as HTMLElement
   if (!searchLayout) return
 
-  const idDataMap = Object.keys(data) as FullSlug[]
+  // WHY: a page cached before the text had its own file has no status line
+  const status = searchElement.querySelector(".search-status") as HTMLElement | null
+  const showStatus = (state: "loading" | "failed" | "loaded") => {
+    if (status) status.textContent = status.dataset[state] ?? ""
+  }
+
   const appendLayout = (el: HTMLElement) => {
     searchLayout.appendChild(el)
   }
@@ -238,6 +236,22 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
     if (sidebar) sidebar.style.zIndex = "1"
     container.classList.add("active")
     searchBar.focus()
+    if (!textLoaded) showStatus("loading")
+    void loadTextAndRefresh()
+  }
+
+  let onThisPage = true
+  window.addCleanup(() => (onThisPage = false))
+
+  let waitingForText = false
+  async function loadTextAndRefresh() {
+    if (textLoaded || waitingForText) return
+    waitingForText = true
+    await loadText().catch(console.error)
+    waitingForText = false
+    if (!onThisPage) return
+    showStatus(textLoaded ? "loaded" : "failed")
+    if (textLoaded && searchBar.value !== "") await search(true)
   }
 
   let currentHover: HTMLInputElement | null = null
@@ -307,13 +321,11 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
     }
   }
 
-  const formatForDisplay = (term: string, id: number) => {
-    const slug = idDataMap[id]
+  const formatForDisplay = (data: ContentIndex, term: string, slug: FullSlug) => {
     return {
-      id,
       slug,
       title: searchType === "tags" ? data[slug].title : highlight(term, data[slug].title ?? ""),
-      content: highlight(term, data[slug].content ?? "", true),
+      content: highlight(term, texts.get(slug) ?? "", true),
       tags: highlightTags(term.substring(1), data[slug].tags),
     }
   }
@@ -373,9 +385,12 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
     return itemTile
   }
 
-  async function displayResults(finalResults: Item[]) {
+  async function displayResults(finalResults: Item[], keepSelection: boolean) {
+    const selectedSlug = keepSelection ? currentHover?.id : undefined
+    const resultHadFocus = results.contains(document.activeElement)
     removeAllChildren(results)
-    if (finalResults.length === 0) {
+    currentHover = null
+    if (finalResults.length === 0 && textLoaded) {
       results.innerHTML = `<a class="result-card no-match">
           <h3>No results.</h3>
           <p>Try another search term?</p>
@@ -384,15 +399,16 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
       results.append(...finalResults.map(resultToHTML))
     }
 
-    if (finalResults.length === 0 && preview) {
+    if (finalResults.length === 0) {
       // no results, clear previous preview
-      removeAllChildren(preview)
+      if (preview) removeAllChildren(preview)
     } else {
       // focus on first result, then also dispatch preview immediately
-      const firstChild = results.firstElementChild as HTMLElement
-      firstChild.classList.add("focus")
-      currentHover = firstChild as HTMLInputElement
-      await displayPreview(firstChild)
+      const selected = [...results.children].find((card) => card.id === selectedSlug)
+      currentHover = (selected ?? results.firstElementChild) as HTMLInputElement
+      currentHover.classList.add("focus")
+      if (resultHadFocus) currentHover.focus()
+      if (!selected) await displayPreview(currentHover)
     }
   }
 
@@ -435,106 +451,126 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
     highlights[0]?.scrollIntoView({ block: "start" })
   }
 
-  async function onType(e: HTMLElementEventMap["input"]) {
-    if (!searchLayout || !index) return
-    currentSearchTerm = (e.target as HTMLInputElement).value
-    searchLayout.classList.toggle("display-results", currentSearchTerm !== "")
-    searchType = currentSearchTerm.startsWith("#") ? "tags" : "basic"
-
-    let searchResults: DefaultDocumentSearchResults<Item>
-    if (searchType === "tags") {
-      currentSearchTerm = currentSearchTerm.substring(1).trim()
-      const separatorIndex = currentSearchTerm.indexOf(" ")
-      if (separatorIndex != -1) {
-        // search by title and content index and then filter by tag (implemented in flexsearch)
-        const tag = currentSearchTerm.substring(0, separatorIndex)
-        const query = currentSearchTerm.substring(separatorIndex + 1).trim()
-        searchResults = await index.searchAsync({
-          query: query,
-          // return at least 10000 documents, so it is enough to filter them by tag (implemented in flexsearch)
-          limit: Math.max(numSearchResults, 10000),
-          index: ["title", "content"],
-          tag: { tags: tag },
-        })
-        for (let searchResult of searchResults) {
-          searchResult.result = searchResult.result.slice(0, numSearchResults)
-        }
-        // set search type to basic and remove tag from term for proper highlightning and scroll
-        searchType = "basic"
-        currentSearchTerm = query
-      } else {
-        // default search by tags index
-        searchResults = await index.searchAsync({
-          query: currentSearchTerm,
-          limit: numSearchResults,
-          index: ["tags"],
-        })
-      }
-    } else if (searchType === "basic") {
-      searchResults = await index.searchAsync({
-        query: currentSearchTerm,
-        limit: numSearchResults,
-        index: ["title", "content"],
-      })
-    }
-
-    const getByField = (field: string): number[] => {
-      const results = searchResults.filter((x) => x.field === field)
-      return results.length === 0 ? [] : ([...results[0].result] as number[])
-    }
-
-    // order titles ahead of content
-    const allIds: Set<number> = new Set([
-      ...getByField("title"),
-      ...getByField("content"),
-      ...getByField("tags"),
-    ])
-    const finalResults = [...allIds].map((id) => formatForDisplay(currentSearchTerm, id))
-    await displayResults(finalResults)
+  function onType() {
+    void loadTextAndRefresh()
+    void search()
   }
 
+  async function search(keepSelection = false) {
+    const typed = searchBar.value
+    searchLayout.classList.toggle("display-results", typed !== "")
+    searchType = typed.startsWith("#") ? "tags" : "basic"
+    currentSearchTerm = searchType === "tags" ? typed.substring(1).trim() : typed
+
+    let options: { limit: number; tag?: Record<string, string> } = { limit: numSearchResults }
+    const separatorIndex = currentSearchTerm.indexOf(" ")
+    if (searchType === "tags" && separatorIndex !== -1) {
+      // search by title and content index and then filter by tag (implemented in flexsearch)
+      const tag = currentSearchTerm.substring(0, separatorIndex)
+      // return at least 10000 documents, so it is enough to filter them by tag (implemented in flexsearch)
+      options = { limit: Math.max(numSearchResults, 10000), tag: { tags: tag } }
+      // set search type to basic and remove tag from term for proper highlightning and scroll
+      searchType = "basic"
+      currentSearchTerm = currentSearchTerm.substring(separatorIndex + 1).trim()
+    }
+
+    const query = currentSearchTerm
+    const data = await loadTitles()
+    const found: DefaultDocumentSearchResults<Item>[] = await Promise.all(
+      searchType === "tags"
+        ? [titleIndex.searchAsync({ query, index: ["tags"], ...options })]
+        : [
+            titleIndex.searchAsync({ query, index: ["title"], ...options }),
+            textIndex.searchAsync({ query, index: ["content"], ...options }),
+          ],
+    )
+    if (!onThisPage || searchBar.value !== typed) return
+
+    // order titles ahead of content
+    const slugs = found
+      .flat()
+      .flatMap(({ result }) => result.slice(0, numSearchResults) as unknown as FullSlug[])
+    const finalResults = [...new Set(slugs)].map((slug) => formatForDisplay(data, query, slug))
+    await displayResults(finalResults, keepSelection)
+  }
+
+  const onSearchButton = () => showSearch("basic")
   document.addEventListener("keydown", shortcutHandler)
   window.addCleanup(() => document.removeEventListener("keydown", shortcutHandler))
-  searchButton.addEventListener("click", () => showSearch("basic"))
-  window.addCleanup(() => searchButton.removeEventListener("click", () => showSearch("basic")))
+  searchButton.addEventListener("click", onSearchButton)
+  window.addCleanup(() => searchButton.removeEventListener("click", onSearchButton))
   searchBar.addEventListener("input", onType)
   window.addCleanup(() => searchBar.removeEventListener("input", onType))
 
   registerEscapeHandler(container, hideSearch)
-  await fillDocument(data)
 }
 
-/**
- * Fills flexsearch document with data
- * @param index index to fill
- * @param data data to fill index with
- */
-let indexPopulated = false
-async function fillDocument(data: ContentIndex) {
-  if (indexPopulated) return
-  let id = 0
-  const promises: Array<Promise<unknown>> = []
-  for (const [slug, fileData] of Object.entries<ContentDetails>(data)) {
-    promises.push(
-      index.addAsync(id++, {
-        id,
-        slug: slug as FullSlug,
-        title: fileData.title,
-        content: fileData.content,
-        tags: fileData.tags,
-      }),
-    )
+let sliceStart = 0
+async function addInSlices(index: SearchIndex, item: Item) {
+  // WHY: indexing a large wiki takes seconds on a phone and must not block typing
+  if (performance.now() - sliceStart > indexingSliceMs) {
+    await new Promise((resolve) => setTimeout(resolve))
+    sliceStart = performance.now()
+  }
+  index.add(item)
+}
+
+let titlesLoad: Promise<ContentIndex> | undefined
+function loadTitles(): Promise<ContentIndex> {
+  titlesLoad ??= fetchData.then(async (data) => {
+    for (const { slug, title, tags } of Object.values(data)) {
+      await addInSlices(titleIndex, { slug, title, tags, content: "" })
+    }
+    return data
+  })
+  return titlesLoad
+}
+
+let textLoaded = false
+let textLoad: Promise<void> | undefined
+function loadText(): Promise<void> {
+  textLoad ??= fetchText()
+    .then(() => {
+      textLoaded = true
+    })
+    .finally(() => {
+      textLoad = undefined
+    })
+  return textLoad
+}
+
+async function fetchText() {
+  const abort = new AbortController()
+  const abortWhenStalled = async <T>(step: Promise<T>): Promise<T> => {
+    const timer = setTimeout(() => abort.abort(), textStallMs)
+    return step.finally(() => clearTimeout(timer))
   }
 
-  await Promise.all(promises)
-  indexPopulated = true
+  const url = new URL("static/searchText.json", import.meta.url)
+  const response = await abortWhenStalled(fetch(url, { signal: abort.signal }))
+  if (!response.ok || !response.body) throw new Error(`${url}: ${response.status}`)
+  const data = await loadTitles()
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let unfinishedLine = ""
+  while (true) {
+    const { done, value } = await abortWhenStalled(reader.read())
+    if (done) break
+    const lines = (unfinishedLine + value).split("\n")
+    unfinishedLine = lines.pop()!
+    for (const line of lines) {
+      if (line === "[") continue
+      const [slug, content] = JSON.parse(line.replace(/,$/, "")) as [FullSlug, string]
+      if (!data[slug] || texts.has(slug)) continue
+      await addInSlices(textIndex, { slug, title: "", tags: data[slug].tags, content })
+      texts.set(slug, content)
+    }
+  }
+  if (unfinishedLine !== "]") throw new Error(`${url} is incomplete`)
 }
 
-document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
-  const currentSlug = e.detail.url
-  const data = await fetchData
-  const searchElement = document.getElementsByClassName("search")
-  for (const element of searchElement) {
-    await setupSearch(element, currentSlug, data)
+document.addEventListener("nav", (e: CustomEventMap["nav"]) => {
+  for (const element of document.getElementsByClassName("search")) {
+    setupSearch(element, e.detail.url)
   }
 })
