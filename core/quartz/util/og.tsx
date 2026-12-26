@@ -5,6 +5,7 @@ import { QuartzPluginData } from "../plugins/vfile"
 import { JSXInternal } from "preact/src/jsx"
 import { FontSpecification, getFontSpecificationName, ThemeKey } from "./theme"
 import path from "path"
+import { randomUUID } from "crypto"
 import { QUARTZ } from "./path"
 import { formatDate, getDate } from "../components/Date"
 import readingTime from "reading-time"
@@ -110,9 +111,14 @@ export async function fetchTtf(
 
   // fontData is an ArrayBuffer containing the .ttf file data
   const fontResponse = await fetch(match[1])
+  if (!fontResponse.ok) {
+    throw new Error(`Failed to fetch font ${rawFontName}: ${fontResponse.status}`)
+  }
   const fontData = Buffer.from(await fontResponse.arrayBuffer())
   await fs.mkdir(cacheDir, { recursive: true })
-  await fs.writeFile(cachePath, fontData)
+  const part = `${cachePath}.${randomUUID()}.part`
+  await fs.writeFile(part, fontData)
+  await fs.rename(part, cachePath)
 
   return fontData
 }
