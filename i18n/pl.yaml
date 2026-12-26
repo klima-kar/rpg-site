@@ -41,9 +41,12 @@ open_folder: Otwórz →
 search_section: Szukaj w tym dziale…
 search_folder: Szukaj w tym folderze…
 search_people: "Szukaj: imię, przydomek, opis…"
+filter_count: "{shown} z {total}"
 catalog_top_group: Bohaterowie i frakcje
 
 metadata: Metadane
+value_true: "Tak"
+value_false: "Nie"
 asset_transcripts: Transkrypty
 asset_chat_logs: Logi czatu
 asset_data: Dane
