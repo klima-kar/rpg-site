@@ -199,6 +199,10 @@ export async function parseMarkdown(ctx: BuildCtx, fps: FilePath[]): Promise<Pro
       }),
     ).catch(errorHandler)
 
+    const aliases = mdResults.flat().flatMap(([_tree, file]) => file.data.aliases ?? [])
+    ctx.allSlugs = [...new Set([...ctx.allSlugs, ...aliases])]
+    serializableCtx.allSlugs = ctx.allSlugs
+
     const markdownToHtmlPromises: WorkerPromise<ProcessedContent[]>[] = []
     processedFiles = 0
     for (const mdChunk of mdResults) {
