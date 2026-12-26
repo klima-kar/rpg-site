@@ -4,7 +4,14 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tree=${RPG_SITE_TREE:-$ROOT/.work/tree}
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+watcher=""
+stop_watcher() {
+    [[ -n $watcher ]] || return 0
+    kill "$watcher" 2>/dev/null || true
+    wait "$watcher" 2>/dev/null || true
+    watcher=""
+}
+trap 'stop_watcher; rm -rf "$tmp"' EXIT
 
 fail() {
     echo "test.sh: FAIL: $*" >&2
@@ -117,6 +124,38 @@ for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03
     grep -qF "$want" "$tmp/twin/03-Locations/Cave/index.html" || fail "03-Locations/Cave/index.html: no $want"
 done
 [[ -s $tmp/twin/03-Locations/Cave-og-image.webp ]] || fail "03-Locations/Cave-og-image.webp was not built"
+
+echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page"
+cp -r "$wiki" "$tmp/alias-wiki"
+printf -- '---\naliases: [Old Town/Port]\npermalink: atlas/pier\n---\nA quay.\n' >"$tmp/alias-wiki/content/03-Locations/Quay.md"
+echo '[[Port]] [[pier]]' >"$tmp/alias-wiki/content/03-Locations/Map.md"
+"$ROOT/build.sh" "$tmp/alias-wiki" --tree "$tree" --no-check --out "$tmp/alias" -- --concurrency 2 --watch >"$tmp/watch.log" 2>&1 &
+watcher=$!
+wait_for_log() {
+    local try
+    for try in {1..240}; do
+        ! grep -qF "$1" "$tmp/watch.log" || return 0
+        kill -0 "$watcher" 2>/dev/null || break
+        # WHY: Quartz does not say when it starts watching, and never reports a page written before that
+        [[ -z ${2:-} ]] || ((try % 20)) || touch "$2"
+        sleep 0.5
+    done
+    fail "no \"$1\" from the watching build: $(tail -5 "$tmp/watch.log")"
+}
+expect_links() {
+    local page=$1 want
+    shift
+    for want in "$@"; do
+        grep -qF "href=\"../$want\" class=\"internal\"" "$tmp/alias/03-Locations/$page.html" || fail "$page.html: no link to $want"
+    done
+}
+wait_for_log 'Done processing'
+expect_links Map Old-Town/Port atlas/pier
+inn=$tmp/alias-wiki/content/03-Locations/Inn.md
+echo '[[Inn]] [[Port]] [[pier]]' >"$inn"
+wait_for_log 'Done rebuilding' "$inn"
+expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
+stop_watcher
 
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"

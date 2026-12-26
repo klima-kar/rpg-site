@@ -208,30 +208,26 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
     pathsToParse.push(fullPath)
   }
 
+  for (const [file, change] of Object.entries(changesSinceLastBuild)) {
+    if (change === "delete") {
+      contentMap.delete(file as FilePath)
+    } else {
+      contentMap.set(file as FilePath, { type: "other" })
+    }
+  }
+
+  ctx.allFiles = Array.from(contentMap.keys())
+  const aliases = Array.from(contentMap.values()).flatMap((entry) =>
+    entry.type === "markdown" ? (entry.content[1].data.aliases ?? []) : [],
+  )
+  ctx.allSlugs = [...new Set([...ctx.allFiles.map((fp) => slugifyFilePath(fp)), ...aliases])]
+
   const parsed = await parseMarkdown(ctx, pathsToParse)
   for (const content of parsed) {
     contentMap.set(content[1].data.relativePath!, {
       type: "markdown",
       content,
     })
-  }
-
-  // update state using changesSinceLastBuild
-  // we do this weird play of add => compute change events => remove
-  // so that partialEmitters can do appropriate cleanup based on the content of deleted files
-  for (const [file, change] of Object.entries(changesSinceLastBuild)) {
-    if (change === "delete") {
-      // universal delete case
-      contentMap.delete(file as FilePath)
-    }
-
-    // manually track non-markdown files as processed files only
-    // contains markdown files
-    if (change === "add" && path.extname(file) !== ".md") {
-      contentMap.set(file as FilePath, {
-        type: "other",
-      })
-    }
   }
 
   const changeEvents: ChangeEvent[] = Object.entries(changesSinceLastBuild).map(([fp, type]) => {
@@ -252,9 +248,6 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
     }
   })
 
-  // update allFiles and then allSlugs with the consistent view of content map
-  ctx.allFiles = Array.from(contentMap.keys())
-  ctx.allSlugs = ctx.allFiles.map((fp) => slugifyFilePath(fp as FilePath))
   let processedFiles = filterContent(
     ctx,
     Array.from(contentMap.values())
