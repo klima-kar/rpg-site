@@ -4,6 +4,7 @@ import {
   RelativeURL,
   SimpleSlug,
   TransformOptions,
+  groupByFileName,
   stripSlashes,
   simplifySlug,
   splitAnchor,
@@ -39,14 +40,14 @@ export const CrawlLinks: QuartzTransformerPlugin<Partial<Options>> = (userOpts) 
     htmlPlugins(ctx) {
       return [
         () => {
+          const transformOptions: TransformOptions = {
+            strategy: opts.markdownLinkResolution,
+            slugsByFileName: groupByFileName(ctx.allSlugs),
+          }
+
           return (tree: Root, file) => {
             const curSlug = simplifySlug(file.data.slug!)
             const outgoing: Set<SimpleSlug> = new Set()
-
-            const transformOptions: TransformOptions = {
-              strategy: opts.markdownLinkResolution,
-              allSlugs: ctx.allSlugs,
-            }
 
             visit(tree, "element", (node, _index, _parent) => {
               // rewrite all links
