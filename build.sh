@@ -200,4 +200,4 @@ if [[ $check_only == true ]]; then
 fi
 mkdir -p "$(dirname "$out")"
 cd "$tree"
-node quartz/bootstrap-cli.mjs build -d "$wiki/content" -o "$out" "${quartz_args[@]}"
+exec node quartz/bootstrap-cli.mjs build -d "$wiki/content" -o "$out" "${quartz_args[@]}"
