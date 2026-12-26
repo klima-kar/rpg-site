@@ -205,7 +205,7 @@ describe("link strategies", () => {
   describe("absolute", () => {
     const opts: TransformOptions = {
       strategy: "absolute",
-      allSlugs,
+      slugsByFileName: path.groupByFileName(allSlugs),
     }
 
     test("from a/b/c", () => {
@@ -240,7 +240,7 @@ describe("link strategies", () => {
   describe("shortest", () => {
     const opts: TransformOptions = {
       strategy: "shortest",
-      allSlugs,
+      slugsByFileName: path.groupByFileName(allSlugs),
     }
 
     test("from a/b/c", () => {
@@ -279,7 +279,7 @@ describe("link strategies", () => {
   describe("relative", () => {
     const opts: TransformOptions = {
       strategy: "relative",
-      allSlugs,
+      slugsByFileName: path.groupByFileName(allSlugs),
     }
 
     test("from a/b/c", () => {
