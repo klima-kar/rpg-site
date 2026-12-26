@@ -6,7 +6,6 @@ function fold(text: string): string {
     .replace(/ł/g, "l")
 }
 
-// WHY: several Quartz components ship this same inline script
 const w = window as Window & { __rpgFilter?: boolean }
 if (!w.__rpgFilter) {
   w.__rpgFilter = true

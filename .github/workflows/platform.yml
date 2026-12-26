@@ -44,7 +44,6 @@ jobs:
       extra-files: |
         site.json
         quartz.config.ts
-    # WHY: GitHub checks the permissions of every job in the called workflow, the skipped deploy job included.
     permissions:
       contents: read
       pages: write
@@ -130,7 +129,7 @@ jobs:
         with:
           repository: ${{ matrix.wiki.repository }}
           ref: ${{ matrix.wiki.ref }}
-          fetch-depth: 0 # WHY: Quartz takes page dates from the wiki's git history.
+          fetch-depth: 0
           path: wiki
           persist-credentials: false
 
@@ -188,7 +187,7 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
           if [[ $status != 0 ]]; then
-            echo "::warning title=$WIKI_NAME::the $WIKI_NAME site built with this pull request differs from the base branch's (see the job summary)"
+            echo "::warning title=$WIKI_NAME::the $WIKI_NAME site built with this pull request differs from the base branch's (see the job summary): intended? describe the change in the pull request"
           fi
 
   checks:

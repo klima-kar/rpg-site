@@ -37,6 +37,9 @@ sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article
 grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
 ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
 
+echo "== the repo's own contracts (layers, wiki.yml's callers, secrets)"
+RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
+
 edit_site_json() {
     python3 -c 'import json, sys; path = sys.argv[1]; site = json.load(open(path)); site.update(json.loads(sys.argv[2])); open(path, "w").write(json.dumps(site, ensure_ascii=False, indent=2) + "\n")' "$@"
 }
@@ -90,6 +93,18 @@ if "$ROOT/build.sh" "$tmp/null-wiki" --tree "$tree" --out "$tmp/null" >"$tmp/out
 fi
 grep -qF '"strings" in site.json: interface string "latest_session" is null, not text' "$tmp/out" ||
     fail "the build error does not name the string that is not text: $(tail -5 "$tmp/out")"
+
+echo "== a folder page built from the note named like the folder knows its own address"
+cp -r "$wiki" "$tmp/twin-wiki"
+mkdir "$tmp/twin-wiki/content/03-Locations/Cave"
+echo 'A cave.' >"$tmp/twin-wiki/content/03-Locations/Cave.md"
+echo 'A lake.' >"$tmp/twin-wiki/content/03-Locations/Cave/Lake.md"
+"$ROOT/build.sh" "$tmp/twin-wiki" --tree "$tree" --out "$tmp/twin" >/dev/null
+for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03-Locations/Cave/index"' \
+    'content="https://test.example.com/03-Locations/Cave-og-image.webp"'; do
+    grep -qF "$want" "$tmp/twin/03-Locations/Cave/index.html" || fail "03-Locations/Cave/index.html: no $want"
+done
+[[ -s $tmp/twin/03-Locations/Cave-og-image.webp ]] || fail "03-Locations/Cave-og-image.webp was not built"
 
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"
