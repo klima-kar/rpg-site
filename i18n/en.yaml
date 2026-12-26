@@ -41,9 +41,12 @@ open_folder: Open →
 search_section: Search this section…
 search_folder: Search this folder…
 search_people: "Search: name, epithet, description…"
+filter_count: "{shown} of {total}"
 catalog_top_group: Party and factions
 
 metadata: Metadata
+value_true: "Yes"
+value_false: "No"
 asset_transcripts: Transcripts
 asset_chat_logs: Chat logs
 asset_data: Data
