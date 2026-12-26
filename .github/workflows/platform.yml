@@ -114,15 +114,13 @@ jobs:
       - name: Checkout this pull request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           path: pr
           persist-credentials: false
 
       - name: Checkout the base branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
-          persist-credentials: false
+        # WHY: the event's base.sha can lag behind main; the merge commit's first parent is the base this job builds
+        run: git -C pr worktree add --detach ../base HEAD^1
 
       - name: Checkout the wiki
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
