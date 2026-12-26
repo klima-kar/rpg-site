@@ -141,6 +141,13 @@ install_deps() {
     echo "$lock_sha" >"$stamp"
 }
 
+keep_fonts() {
+    local fonts
+    fonts=node_modules/.rpg-site-fonts/$(sha256sum "$tree/quartz/util/og.tsx" | cut -d' ' -f1)
+    mkdir -p "$tree/$fonts" "$tree/quartz/.quartz-cache"
+    ln -s "../../$fonts" "$tree/quartz/.quartz-cache/fonts"
+}
+
 emojimap() {
     local pin sha cache part
     pin=$(upstream_field commit)
@@ -171,6 +178,7 @@ lay_out_tree() {
         cp "$wiki/$rel" "$tree/$rel"
     done
     emojimap
+    keep_fonts
 }
 
 check_tree
