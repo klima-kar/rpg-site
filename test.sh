@@ -50,7 +50,7 @@ cp -r "$wiki" "$tmp/override-wiki"
 edit_site_json "$tmp/override-wiki/site.json" '{"strings": {"latest_session": "Newest chapter"}}'
 mkdir -p "$tmp/override-wiki/quartz/static"
 cp "$ROOT/tests/icon.svg" "$tmp/override-wiki/quartz/static/icon.svg"
-"$ROOT/build.sh" "$tmp/override-wiki" --tree "$tree" --out "$tmp/override" >/dev/null
+"$ROOT/build.sh" "$tmp/override-wiki" --tree "$tree" --no-check --out "$tmp/override" >/dev/null
 grep -qF '>Newest chapter<' "$tmp/override/index.html" || fail "index.html: the override from site.json is not used"
 grep -qF '>Read the recap →<' "$tmp/override/index.html" || fail "index.html: an override hid the other strings"
 
@@ -60,7 +60,7 @@ printf -- '---\ncatalog: true\nalive: true\nretired: false\n---\n' >"$tmp/words-
 for words in 'en|{shown} of {total}|Yes|No' 'pl|{shown} z {total}|Tak|Nie'; do
     IFS='|' read -r language counter yes no <<<"$words"
     edit_site_json "$tmp/words-wiki/site.json" "{\"language\": \"$language\"}"
-    "$ROOT/build.sh" "$tmp/words-wiki" --tree "$tree" --out "$tmp/words-$language" >/dev/null
+    "$ROOT/build.sh" "$tmp/words-wiki" --tree "$tree" --no-check --out "$tmp/words-$language" >/dev/null
     for want in "data-format=\"$counter\"" "class=\"field-value\">$yes<" "class=\"field-value\">$no<"; do
         grep -qF -- "$want" "$tmp/words-$language/02-People/Everyone.html" || fail "Everyone.html ($language): no $want"
     done
@@ -91,7 +91,7 @@ require("sharp")(process.argv[1]).removeAlpha().greyscale().raw().toBuffer({ res
 echo "== a string in neither i18n/ nor site.json fails the build and names both"
 cp -r "$wiki" "$tmp/xx-wiki"
 edit_site_json "$tmp/xx-wiki/site.json" '{"language": "xx"}'
-if "$ROOT/build.sh" "$tmp/xx-wiki" --tree "$tree" --out "$tmp/xx" >"$tmp/out" 2>&1; then
+if "$ROOT/build.sh" "$tmp/xx-wiki" --tree "$tree" --no-check --out "$tmp/xx" >"$tmp/out" 2>&1; then
     fail "a wiki in a language without strings was built"
 fi
 grep -qE 'no interface string "[a-z_]+" for language "xx": neither rpg-site.s i18n/xx.yaml \(no such file\) nor "strings" in site.json has it' "$tmp/out" ||
@@ -100,7 +100,7 @@ grep -qE 'no interface string "[a-z_]+" for language "xx": neither rpg-site.s i1
 echo "== a string in site.json that is not text fails the build"
 cp -r "$wiki" "$tmp/null-wiki"
 edit_site_json "$tmp/null-wiki/site.json" '{"strings": {"latest_session": null}}'
-if "$ROOT/build.sh" "$tmp/null-wiki" --tree "$tree" --out "$tmp/null" >"$tmp/out" 2>&1; then
+if "$ROOT/build.sh" "$tmp/null-wiki" --tree "$tree" --no-check --out "$tmp/null" >"$tmp/out" 2>&1; then
     fail "a wiki with a null string in site.json was built"
 fi
 grep -qF '"strings" in site.json: interface string "latest_session" is null, not text' "$tmp/out" ||
@@ -111,7 +111,7 @@ cp -r "$wiki" "$tmp/twin-wiki"
 mkdir "$tmp/twin-wiki/content/03-Locations/Cave"
 echo 'A cave.' >"$tmp/twin-wiki/content/03-Locations/Cave.md"
 echo 'A lake.' >"$tmp/twin-wiki/content/03-Locations/Cave/Lake.md"
-"$ROOT/build.sh" "$tmp/twin-wiki" --tree "$tree" --out "$tmp/twin" >/dev/null
+"$ROOT/build.sh" "$tmp/twin-wiki" --tree "$tree" --no-check --out "$tmp/twin" >/dev/null
 for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03-Locations/Cave/index"' \
     'content="https://test.example.com/03-Locations/Cave-og-image.webp"'; do
     grep -qF "$want" "$tmp/twin/03-Locations/Cave/index.html" || fail "03-Locations/Cave/index.html: no $want"
@@ -158,8 +158,9 @@ expect_refusal 1 "is inside $real_root " "$wiki" --tree "$tree" --out "$ROOT/cor
 (cd "$wiki/content" && expect_refusal 1 "--out $real_wiki/content is inside $real_wiki " "$wiki" --tree "$tree" --out . --check-only)
 (cd "$wiki/content" && expect_refusal 1 "--out $real_wiki would delete $real_wiki " "$wiki" --tree "$tree" --out .. --check-only)
 
-echo "== --out or --tree without a value is a usage error"
+echo "== --out or --tree without a value, or --check-only with --no-check, is a usage error"
 expect_refusal 2 "Usage: build.sh" "$wiki" --tree "$tree" --out
+expect_refusal 2 "Usage: build.sh" "$wiki" --tree "$tree" --check-only --no-check
 expect_refusal 2 "Usage: build.sh" "$wiki" --tree
 
 echo "== Quartz tests (core with shared over it)"
