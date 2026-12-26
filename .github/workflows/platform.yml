@@ -122,7 +122,20 @@ jobs:
         # WHY: the event's base.sha can lag behind main; the merge commit's first parent is the base this job builds
         run: git -C pr worktree add --detach ../base HEAD^1
 
+      - name: Can this pull request change a built wiki?
+        id: changes
+        run: |
+          set -euo pipefail
+          no_effect='^(tests/|theme/|test\.sh$|compose\.dev\.yml$|t3\.json$|\.gitignore$|[^/]*\.md$|\.github/(dependabot\.yml|docs-budget\.json|comment-policy\.json)$)'
+          files=$(git -C pr diff --name-only --no-renames HEAD^1 HEAD)
+          if grep -qvE "$no_effect" <<<"$files"; then
+            echo "build=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "### $WIKI_NAME: not built, this pull request changes no file that wikis are built from" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Checkout the wiki
+        if: steps.changes.outputs.build == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ matrix.wiki.repository }}
@@ -132,11 +145,13 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.changes.outputs.build == 'true'
         with:
           node-version: 22
 
       - name: Build the wiki with the base branch
         id: base
+        if: steps.changes.outputs.build == 'true'
         run: |
           set -euo pipefail
           if [[ ! -x base/build.sh ]]; then
@@ -147,9 +162,11 @@ jobs:
           echo "built=true" >>"$GITHUB_OUTPUT"
 
       - name: Build the wiki with this pull request
+        if: steps.changes.outputs.build == 'true'
         run: pr/build.sh wiki --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/after" --ignore-site-code
 
       - name: Extra files
+        if: steps.changes.outputs.build == 'true'
         run: |
           set -euo pipefail
           read -r -d '' -a extra <<<"$EXTRA_FILES" || true
