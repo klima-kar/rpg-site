@@ -27,7 +27,7 @@ wiki=$tmp/wiki
 echo "== the starter theme builds the synthetic wiki"
 "$ROOT/build.sh" "$wiki" --tree "$tree" --out "$tmp/public"
 for page in index.html "01-Sessions/Session-1---The-Road.html" 02-People/Party/Ana.html 03-Locations/Harbor.html \
-    static/contentIndex.json sitemap.xml; do
+    static/contentIndex.json static/searchText.json sitemap.xml; do
     [[ -s $tmp/public/$page ]] || fail "$page was not built"
 done
 grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site title"
@@ -43,6 +43,12 @@ grep -qF '<span class="katex-display"><span class="katex"><span class="katex-htm
 sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article"
 grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
 ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
+
+echo "== the text of the notes is in searchText.json, one note per line, and not in contentIndex.json"
+grep -q '^\["03-Locations/Observatory",".*The tide follows' "$tmp/public/static/searchText.json" ||
+    fail "searchText.json: no line with the text of Observatory"
+grep -qF '"03-Locations/Observatory":{' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json: no Observatory"
+! grep -qF 'The tide follows' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json holds the text of a note"
 
 echo "== the repo's own contracts (layers, wiki.yml's callers, secrets)"
 RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
