@@ -1,7 +1,17 @@
 import { QuartzEmitterPlugin } from "../types"
 import { i18n } from "../../i18n"
 import { unescapeHTML } from "../../util/escape"
-import { FullSlug, getFileExtension, isAbsoluteURL, joinSegments, QUARTZ } from "../../util/path"
+import {
+  FilePath,
+  FullSlug,
+  getFileExtension,
+  isAbsoluteURL,
+  joinSegments,
+  QUARTZ,
+  slugifyFilePath,
+} from "../../util/path"
+import { coverImage } from "../../components/rpg/data"
+import { ICON_FILE, ICON_MIME_TYPE } from "../../util/site"
 import { ImageOptions, SocialImageOptions, defaultImage, getSatoriFonts } from "../../util/og"
 import sharp from "sharp"
 import satori, { SatoriOptions } from "satori"
@@ -11,6 +21,7 @@ import { write } from "./helpers"
 import { BuildCtx } from "../../util/ctx"
 import { QuartzPluginData } from "../vfile"
 import fs from "node:fs/promises"
+import { cloneElement } from "preact"
 import { styleText } from "util"
 
 const defaultOptions: SocialImageOptions = {
@@ -21,25 +32,21 @@ const defaultOptions: SocialImageOptions = {
   excludeRoot: false,
 }
 
-/**
- * Generates social image (OG/twitter standard) and saves it as `.webp` inside the public folder
- * @param opts options for generating image
- */
 async function generateSocialImage(
   { cfg, description, fonts, title, fileData }: ImageOptions,
   userOpts: SocialImageOptions,
 ): Promise<Readable> {
   const { width, height } = userOpts
-  const iconPath = joinSegments(QUARTZ, "static", "icon.png")
+  const iconPath = joinSegments(QUARTZ, "static", ICON_FILE)
   let iconBase64: string | undefined = undefined
   try {
     const iconData = await fs.readFile(iconPath)
-    iconBase64 = `data:image/png;base64,${iconData.toString("base64")}`
+    iconBase64 = `data:${ICON_MIME_TYPE};base64,${iconData.toString("base64")}`
   } catch (err) {
     console.warn(styleText("yellow", `Warning: Could not find icon at ${iconPath}`))
   }
 
-  const imageComponent = userOpts.imageStructure({
+  const structure = userOpts.imageStructure({
     cfg,
     userOpts,
     title,
@@ -47,6 +54,11 @@ async function generateSocialImage(
     fonts,
     fileData,
     iconBase64,
+  })
+  // WHY: satori 0.64 lays boxes out as content-box, so a root of width/height 100% with
+  // padding (upstream defaultImage) overflows the image and pushes its edges out of frame.
+  const imageComponent = cloneElement(structure, {
+    style: { boxSizing: "border-box", ...structure.props.style },
   })
 
   const svg = await satori(imageComponent, {
@@ -116,7 +128,7 @@ export const CustomOgImages: QuartzEmitterPlugin<Partial<SocialImageOptions>> = 
       const fonts = await getSatoriFonts(headerFont, bodyFont)
 
       for (const [_tree, vfile] of content) {
-        if (vfile.data.frontmatter?.socialImage !== undefined) continue
+        if (coverImage(vfile.data)) continue
         yield processOgImage(ctx, vfile.data, fonts, fullOptions)
       }
     },
@@ -126,10 +138,9 @@ export const CustomOgImages: QuartzEmitterPlugin<Partial<SocialImageOptions>> = 
       const bodyFont = cfg.theme.typography.body
       const fonts = await getSatoriFonts(headerFont, bodyFont)
 
-      // find all slugs that changed or were added
       for (const changeEvent of changeEvents) {
         if (!changeEvent.file) continue
-        if (changeEvent.file.data.frontmatter?.socialImage !== undefined) continue
+        if (coverImage(changeEvent.file.data)) continue
         if (changeEvent.type === "add" || changeEvent.type === "change") {
           yield processOgImage(ctx, changeEvent.file.data, fonts, fullOptions)
         }
@@ -144,34 +155,32 @@ export const CustomOgImages: QuartzEmitterPlugin<Partial<SocialImageOptions>> = 
       return {
         additionalHead: [
           (pageData) => {
-            const isRealFile = pageData.filePath !== undefined
-            let userDefinedOgImagePath = pageData.frontmatter?.socialImage
-
-            if (userDefinedOgImagePath) {
-              userDefinedOgImagePath = isAbsoluteURL(userDefinedOgImagePath)
-                ? userDefinedOgImagePath
-                : `https://${baseUrl}/static/${userDefinedOgImagePath}`
-            }
-
-            const generatedOgImagePath = isRealFile
-              ? `https://${baseUrl}/${pageData.slug!}-og-image.webp`
+            const sourceFile = pageData.relativePath
+            const cover = coverImage(pageData)
+            const userDefinedOgImagePath = cover
+              ? isAbsoluteURL(cover)
+                ? cover
+                : `https://${baseUrl}/${slugifyFilePath(cover as FilePath)}`
               : undefined
-            const defaultOgImagePath = `https://${baseUrl}/static/og-image.png`
-            const ogImagePath = userDefinedOgImagePath ?? generatedOgImagePath ?? defaultOgImagePath
-            const ogImageMimeType = `image/${getFileExtension(ogImagePath) ?? "png"}`
+
+            const generatedOgImagePath = sourceFile
+              ? `https://${baseUrl}/${slugifyFilePath(sourceFile)}-og-image.webp`
+              : `https://${baseUrl}/static/og-image.png`
+
+            const ogImagePath = userDefinedOgImagePath ?? generatedOgImagePath
+            const extension = userDefinedOgImagePath
+              ? getFileExtension(userDefinedOgImagePath)
+              : getFileExtension(generatedOgImagePath)
+            const ogImageMimeType = `image/${extension ?? "png"}`
+
             return (
               <>
-                {!userDefinedOgImagePath && (
-                  <>
-                    <meta property="og:image:width" content={fullOptions.width.toString()} />
-                    <meta property="og:image:height" content={fullOptions.height.toString()} />
-                  </>
-                )}
-
                 <meta property="og:image" content={ogImagePath} />
                 <meta property="og:image:url" content={ogImagePath} />
                 <meta name="twitter:image" content={ogImagePath} />
                 <meta property="og:image:type" content={ogImageMimeType} />
+                <meta property="og:image:width" content={fullOptions.width.toString()} />
+                <meta property="og:image:height" content={fullOptions.height.toString()} />
               </>
             )
           },

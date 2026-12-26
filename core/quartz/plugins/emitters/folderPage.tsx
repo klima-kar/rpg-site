@@ -41,7 +41,8 @@ async function* processFolderInfo(
     const externalResources = pageResources(pathToRoot(slug), resources)
     const componentData: QuartzComponentProps = {
       ctx,
-      fileData: file.data,
+      // WHY: the content may come from the note named like the folder, which has its own page and slug.
+      fileData: { ...file.data, slug },
       externalResources,
       cfg,
       children: [],
