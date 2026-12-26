@@ -42,8 +42,8 @@ function bindFilters() {
       }
       if (count) {
         const text = count.dataset
-          .format!.replace("{shown}", String(shown))
-          .replace("{total}", String(cards.length))
+          .format!.replaceAll("{shown}", String(shown))
+          .replaceAll("{total}", String(cards.length))
         count.textContent = words.length || activeTag ? text : ""
       }
     }
