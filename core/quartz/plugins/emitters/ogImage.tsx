@@ -74,7 +74,7 @@ async function generateSocialImage(
     },
   })
 
-  return sharp(Buffer.from(svg)).webp({ quality: 40 })
+  return sharp(Buffer.from(svg)).webp({ quality: 40, effort: 2 })
 }
 
 async function processOgImage(
