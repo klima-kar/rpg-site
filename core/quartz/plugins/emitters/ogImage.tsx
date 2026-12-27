@@ -16,12 +16,13 @@ import { ImageOptions, SocialImageOptions, defaultImage, getSatoriFonts } from "
 import sharp from "sharp"
 import satori, { SatoriOptions } from "satori"
 import { loadEmoji, getIconCode } from "../../util/emoji"
-import { Readable } from "stream"
+import { digest, keptImage } from "../../util/keptImages"
 import { write } from "./helpers"
 import { BuildCtx } from "../../util/ctx"
 import { QuartzPluginData } from "../vfile"
 import fs from "node:fs/promises"
-import { cloneElement } from "preact"
+import { randomUUID } from "node:crypto"
+import { cloneElement, VNode } from "preact"
 import { styleText } from "util"
 
 const defaultOptions: SocialImageOptions = {
@@ -35,10 +36,35 @@ const defaultOptions: SocialImageOptions = {
 // WHY: sharp and all file access share libuv's four threads, so more images at once hold up the asset copies.
 const CONCURRENCY = 4
 
+// WHY: preact elements have `constructor: undefined`
+const isData = (value: unknown) =>
+  [String, Number, Boolean, Array, Object, undefined].includes(Object(value).constructor)
+
+function describeElement(element: VNode): string {
+  return JSON.stringify(element, (field, value) => {
+    // WHY: preact numbers its elements in __v, so that field differs between equal images
+    if (field === "__v") return undefined
+    // WHY: JSON cannot tell what a component or an ArrayBuffer draws, so such an image is never reused
+    return isData(value) ? value : randomUUID()
+  })
+}
+
+/** Everything outside a page that is drawn in its image. */
+async function describeAssets(fonts: SatoriOptions["fonts"]): Promise<string> {
+  const emoji = ["emoji.ts", "emojimap.json"].map((file) =>
+    fs.readFile(joinSegments(QUARTZ, "util", file)),
+  )
+  return JSON.stringify([
+    fonts.map(({ data, ...font }) => [font, digest(new Uint8Array(data))]),
+    (await Promise.all(emoji)).map(digest),
+  ])
+}
+
 async function generateSocialImage(
   { cfg, description, fonts, title, fileData }: ImageOptions,
   userOpts: SocialImageOptions,
-): Promise<Readable> {
+  assets: string,
+): Promise<Buffer> {
   const { width, height } = userOpts
   const iconPath = joinSegments(QUARTZ, "static", ICON_FILE)
   let iconBase64: string | undefined = undefined
@@ -64,26 +90,29 @@ async function generateSocialImage(
     style: { boxSizing: "border-box", ...structure.props.style },
   })
 
-  const svg = await satori(imageComponent, {
-    width,
-    height,
-    fonts,
-    loadAdditionalAsset: async (languageCode: string, segment: string) => {
-      if (languageCode === "emoji") {
-        return await loadEmoji(getIconCode(segment))
-      }
+  return keptImage([describeElement(imageComponent), width, height, assets], async () => {
+    const svg = await satori(imageComponent, {
+      width,
+      height,
+      fonts,
+      loadAdditionalAsset: async (languageCode: string, segment: string) => {
+        if (languageCode === "emoji") {
+          return await loadEmoji(getIconCode(segment))
+        }
 
-      return languageCode
-    },
+        return languageCode
+      },
+    })
+
+    return sharp(Buffer.from(svg)).webp({ quality: 40, effort: 2 }).toBuffer()
   })
-
-  return sharp(Buffer.from(svg)).webp({ quality: 40, effort: 2 })
 }
 
 async function processOgImage(
   ctx: BuildCtx,
   fileData: QuartzPluginData,
   fonts: SatoriOptions["fonts"],
+  assets: string,
   fullOptions: SocialImageOptions,
 ) {
   const cfg = ctx.cfg.configuration
@@ -96,7 +125,7 @@ async function processOgImage(
     fileData.frontmatter?.description ??
     unescapeHTML(fileData.description?.trim() ?? i18n(cfg.locale).propertyDefaults.description)
 
-  const stream = await generateSocialImage(
+  const image = await generateSocialImage(
     {
       title,
       description,
@@ -105,11 +134,12 @@ async function processOgImage(
       fileData,
     },
     fullOptions,
+    assets,
   )
 
   return write({
     ctx,
-    content: stream,
+    content: image,
     slug: `${slug}-og-image` as FullSlug,
     ext: ".webp",
   })
@@ -129,13 +159,14 @@ export const CustomOgImages: QuartzEmitterPlugin<Partial<SocialImageOptions>> = 
       const headerFont = cfg.theme.typography.header
       const bodyFont = cfg.theme.typography.body
       const fonts = await getSatoriFonts(headerFont, bodyFont)
+      const assets = await describeAssets(fonts)
 
       const pages = content.map(([_tree, vfile]) => vfile.data).filter((page) => !coverImage(page))
       const queue = pages.values()
       const render = async () => {
         const written: FilePath[] = []
         for (const page of queue) {
-          written.push(await processOgImage(ctx, page, fonts, fullOptions))
+          written.push(await processOgImage(ctx, page, fonts, assets, fullOptions))
         }
         return written
       }
@@ -146,12 +177,13 @@ export const CustomOgImages: QuartzEmitterPlugin<Partial<SocialImageOptions>> = 
       const headerFont = cfg.theme.typography.header
       const bodyFont = cfg.theme.typography.body
       const fonts = await getSatoriFonts(headerFont, bodyFont)
+      const assets = await describeAssets(fonts)
 
       for (const changeEvent of changeEvents) {
         if (!changeEvent.file) continue
         if (coverImage(changeEvent.file.data)) continue
         if (changeEvent.type === "add" || changeEvent.type === "change") {
-          yield processOgImage(ctx, changeEvent.file.data, fonts, fullOptions)
+          yield processOgImage(ctx, changeEvent.file.data, fonts, assets, fullOptions)
         }
       }
     },
