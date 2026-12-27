@@ -53,7 +53,6 @@ const cleanupFns: Set<(...args: any[]) => void> = new Set()
 window.addCleanup = (fn) => cleanupFns.add(fn)
 
 function startLoading() {
-  stopLoading()
   document.querySelector(".navigation-failed")?.setAttribute("hidden", "")
   const loadingBar = document.createElement("div")
   loadingBar.className = "navigation-progress"
@@ -137,7 +136,13 @@ async function showPage(url: URL, contents: string, isBack: boolean) {
   delete announcer.dataset.persist
 }
 
-const navigate = createNavigate({ startLoading, stopLoading, showPage, showFailure, leave })
+const { navigate, cancel } = createNavigate({
+  startLoading,
+  stopLoading,
+  showPage,
+  showFailure,
+  leave,
+})
 window.spaNavigate = navigate
 
 function createRouter() {
@@ -148,6 +153,7 @@ function createRouter() {
       event.preventDefault()
 
       if (isSamePage(url) && url.hash) {
+        if (!cancel()) return
         const el = document.getElementById(decodeURIComponent(url.hash.substring(1)))
         el?.scrollIntoView()
         history.pushState({}, "", url)
