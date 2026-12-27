@@ -16,16 +16,16 @@ function loadRenderer(): Promise<Renderer> {
   if (downloads++ > 0) url.searchParams.set("retry", String(downloads))
 
   const download: Promise<Renderer> = import(url.href)
-  const timeout = new Promise<never>((_, reject) => {
-    setTimeout(() => reject(new Error("The graph takes too long to download")), downloadTimeout)
-  })
-  renderer = Promise.race([download, timeout])
-  renderer.catch(() => (renderer = undefined))
-  download.then(
-    () => (renderer = download),
-    () => {},
-  )
-  return renderer
+  const forget = () => {
+    if (renderer === download) renderer = undefined
+  }
+  const timer = setTimeout(forget, downloadTimeout)
+  download.then(() => {
+    clearTimeout(timer)
+    renderer = download
+  }, forget)
+  renderer = download
+  return download
 }
 
 async function renderGraph(container: HTMLElement, slug: FullSlug, signal: AbortSignal) {
