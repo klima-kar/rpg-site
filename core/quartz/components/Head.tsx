@@ -1,17 +1,15 @@
 import { i18n } from "../i18n"
 import { FullSlug, getFileExtension, joinSegments, pathToRoot } from "../util/path"
-import { CSSResourceToStyleElement, JSResourceToScriptElement } from "../util/resources"
+import {
+  CSSResourceToStyleElement,
+  JSResourceToScriptElement,
+  NonBlockingStylesheet,
+} from "../util/resources"
 import { googleFontHref, googleFontSubsetHref } from "../util/theme"
 import { QuartzComponent, QuartzComponentConstructor, QuartzComponentProps } from "./types"
 import { unescapeHTML } from "../util/escape"
 import { CustomOgImagesEmitterName } from "../plugins/emitters/ogImage"
 import { ICON_FILE } from "../util/site"
-
-const applyFontsWhenLoaded = `for (const link of document.querySelectorAll('link[media="print"]')) {
-  const apply = () => (link.media = "all")
-  link.sheet ? apply() : link.addEventListener("load", apply)
-}`
-
 export default (() => {
   const Head: QuartzComponent = ({
     cfg,
@@ -42,11 +40,6 @@ export default (() => {
     )
     const ogImageDefaultPath = `https://${cfg.baseUrl}/static/og-image.png`
 
-    const fontStylesheets = [googleFontHref(cfg.theme)]
-    if (cfg.theme.typography.title) {
-      fontStylesheets.push(googleFontSubsetHref(cfg.theme, cfg.pageTitle))
-    }
-
     return (
       <head>
         <title>{title}</title>
@@ -55,18 +48,13 @@ export default (() => {
           <>
             <link rel="preconnect" href="https://fonts.googleapis.com" />
             <link rel="preconnect" href="https://fonts.gstatic.com" />
-            {fontStylesheets.map((href) => (
-              <link rel="stylesheet" href={href} media="print" fetchpriority="high" data-persist />
-            ))}
-            {/* WHY: preact renders no onload attribute */}
-            <script data-persist dangerouslySetInnerHTML={{ __html: applyFontsWhenLoaded }} />
-            {/* WHY: a DOMParser document, as in SPA navigation, has these links as real elements;
-                data-persist keeps them from being added as blocking stylesheets */}
-            <noscript data-persist>
-              {fontStylesheets.map((href) => (
-                <link rel="stylesheet" href={href} data-persist />
-              ))}
-            </noscript>
+            <NonBlockingStylesheet href={googleFontHref(cfg.theme)} persist />
+            {cfg.theme.typography.title && (
+              <NonBlockingStylesheet
+                href={googleFontSubsetHref(cfg.theme, cfg.pageTitle)}
+                persist
+              />
+            )}
           </>
         )}
         <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossOrigin="anonymous" />

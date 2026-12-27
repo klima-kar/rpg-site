@@ -44,3 +44,17 @@ export async function fetchCanonical(url: URL): Promise<Response> {
   const [_, redirect] = text.match(canonicalRegex) ?? []
   return redirect ? fetch(`${new URL(redirect, url)}`) : res
 }
+
+/**
+ * Resolves once the web font of `family` can draw `text`; never, if its server does not answer.
+ * The result is the same font under another name, because pixi keeps its measurements by name.
+ */
+export async function webFont(family: string, text: string) {
+  const stylesheets = [...document.head.querySelectorAll<HTMLLinkElement>("link[onload]")]
+  const pending = stylesheets.filter((link) => link.sheet?.media.mediaText !== "all")
+  await Promise.all(
+    pending.map((link) => new Promise((resolve) => link.addEventListener("load", resolve))),
+  )
+  await document.fonts.load(`1em ${family}`, text)
+  return `${family}, sans-serif`
+}

@@ -1,4 +1,4 @@
-import { registerEscapeHandler, removeAllChildren } from "./util"
+import { registerEscapeHandler, removeAllChildren, webFont } from "./util"
 
 interface Position {
   x: number
@@ -190,6 +190,13 @@ document.addEventListener("nav", async () => {
   const nodes = center.querySelectorAll("code.mermaid") as NodeListOf<HTMLElement>
   if (nodes.length === 0) return
 
+  let drawn = false
+  const codeFont = getComputedStyle(document.documentElement).getPropertyValue("--codeFont")
+  webFont(codeFont, [...nodes].map((node) => node.innerText).join("")).then(() => {
+    // WHY: mermaid sizes its boxes to the font of the moment
+    if (drawn && nodes[0].isConnected) renderMermaid()
+  })
+
   mermaidImport ||= await import(
     // @ts-ignore
     "https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.4.0/mermaid.esm.min.mjs"
@@ -241,6 +248,7 @@ document.addEventListener("nav", async () => {
   }
 
   await renderMermaid()
+  drawn = true
   document.addEventListener("themechange", renderMermaid)
   window.addCleanup(() => document.removeEventListener("themechange", renderMermaid))
 

@@ -66,11 +66,18 @@ export function CSSResourceToStyleElement(resource: CSSResource, preserve?: bool
 const applyWhenLoaded = { ONLOAD: "if(this.sheet)this.sheet.media.mediaText='all'" }
 
 /** A stylesheet that neither the first paint nor the page's scripts wait for. */
-export function NonBlockingStylesheet({ href }: { href: string }) {
+export function NonBlockingStylesheet({ href, persist }: { href: string; persist?: boolean }) {
   return (
     <>
-      <link rel="stylesheet" href={href} media="print" fetchpriority="high" {...applyWhenLoaded} />
-      <noscript>
+      <link
+        rel="stylesheet"
+        href={href}
+        media="print"
+        fetchpriority="high"
+        data-persist={persist}
+        {...applyWhenLoaded}
+      />
+      <noscript data-persist={persist}>
         <link rel="stylesheet" href={href} />
       </noscript>
     </>
