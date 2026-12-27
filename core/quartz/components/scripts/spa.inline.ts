@@ -18,7 +18,7 @@ const isLocalUrl = (href: string) => {
 
 const isSamePage = (url: URL): boolean => {
   const sameOrigin = url.origin === window.location.origin
-  const samePath = url.pathname === shownUrl.pathname
+  const samePath = url.pathname === window.shownUrl.pathname
   return sameOrigin && samePath
 }
 
@@ -31,7 +31,7 @@ const getOpts = ({ target }: Event): { url: URL; scroll?: boolean } | undefined 
   const { href } = a
   if (!isLocalUrl(href)) return
   // WHY: until a back/forward download ends, the address, and with it a.href, is not of the page on screen
-  const url = new URL(a.getAttribute("href") ?? href, shownUrl)
+  const url = new URL(a.getAttribute("href") ?? href, window.shownUrl)
   return { url, scroll: "routerNoscroll" in a.dataset ? false : undefined }
 }
 
@@ -40,7 +40,12 @@ function notifyNav(url: FullSlug) {
   let isShown = true
   window.addCleanup(() => (isShown = false))
   // WHY: a script still waiting for the index of a page already left would draw into the next page as well
-  window.fetchData = new Promise((resolve) => index.then((data) => isShown && resolve(data)))
+  window.fetchData = new Promise((resolve) =>
+    index.then(
+      (data) => isShown && resolve(data),
+      () => {},
+    ),
+  )
   const event: CustomEventMap["nav"] = new CustomEvent("nav", { detail: { url } })
   document.dispatchEvent(event)
   window.fetchData = index
@@ -67,19 +72,14 @@ function stopLoading() {
   document.querySelector(".navigation-progress")?.remove()
 }
 
-const downloadLimitMs = 15_000
+const responseLimitMs = 15_000
 let navigation: AbortController | undefined
-let shownUrl = new URL(window.location.href)
 let shownEntry = -1
 let shownScroll: number | undefined
-let isLeaving = false
 
 function cancelNavigation() {
   navigation?.abort()
   navigation = undefined
-  // WHY: a page the browser itself still waits for would later replace the one chosen after it
-  if (isLeaving) window.stop()
-  isLeaving = false
   stopLoading()
 }
 
@@ -88,7 +88,7 @@ function pushEntry(url: URL) {
 }
 
 function markShown() {
-  shownUrl = new URL(window.location.href)
+  window.shownUrl = new URL(window.location.href)
   shownScroll = undefined
   shownEntry = history.state?.entry ?? shownEntry + 1
   history.replaceState({ entry: shownEntry }, "")
@@ -96,7 +96,10 @@ function markShown() {
 
 function stayOnShownPage() {
   stopLoading()
-  document.querySelector(".navigation-failed")?.removeAttribute("hidden")
+  const message = document.querySelector(".navigation-failed")
+  message?.removeAttribute("hidden")
+  // WHY: hiding and showing it within one frame does not restart the fade-out
+  message?.getAnimations().forEach((animation) => (animation.currentTime = 0))
   const distance = shownEntry - history.state?.entry
   if (!distance) return
   // WHY: the browser has begun a smooth scroll to the place saved for the page that did not load
@@ -107,8 +110,8 @@ function stayOnShownPage() {
 }
 
 let p: DOMParser
-async function downloadPage(url: URL, signal: AbortSignal) {
-  const res = await fetchCanonical(url, signal)
+async function downloadPage(url: URL, request: typeof fetch) {
+  const res = await fetchCanonical(url, request)
   // WHY: GitHub Pages redirects folder pages to a trailing slash; keep it so relative links resolve
   const finalUrl = new URL(res.url)
   if (finalUrl.origin === url.origin && finalUrl.pathname !== url.pathname) {
@@ -170,7 +173,7 @@ async function showPage(url: URL, contents: string, isBack: boolean) {
 }
 
 function loadWithoutRouter(url: URL, isBack: boolean) {
-  isLeaving = true
+  stopLoading()
   if (isBack) {
     window.location.reload()
   } else {
@@ -181,11 +184,13 @@ function loadWithoutRouter(url: URL, isBack: boolean) {
 async function navigate(url: URL, isBack: boolean = false) {
   cancelNavigation()
   const current = (navigation = new AbortController())
-  const { signal } = current
-  const limit = setTimeout(() => current.abort(), downloadLimitMs)
+  const request: typeof fetch = (target, init) => {
+    const limit = setTimeout(() => current.abort(), responseLimitMs)
+    return fetch(target, { ...init, signal: current.signal }).finally(() => clearTimeout(limit))
+  }
   startLoading()
   try {
-    const page = await downloadPage(url, signal)
+    const page = await downloadPage(url, request)
     if (current !== navigation) return
     if (page) {
       await showPage(page.url, page.contents, isBack)
@@ -196,20 +201,16 @@ async function navigate(url: URL, isBack: boolean = false) {
     if (current !== navigation) return
     console.error(e)
     // WHY: fetch also fails on a redirect to another site, which only the browser itself can follow
-    const isReachable = signal.aborted
-      ? navigator.onLine
-      : await fetch(url, { redirect: "manual", signal }).then(
-          () => true,
-          () => false,
-        )
+    const isReachable = await request(url, { redirect: "manual" }).then(
+      () => true,
+      () => false,
+    )
     if (current !== navigation) return
     if (isReachable) {
       loadWithoutRouter(url, isBack)
     } else {
       stayOnShownPage()
     }
-  } finally {
-    clearTimeout(limit)
   }
 }
 

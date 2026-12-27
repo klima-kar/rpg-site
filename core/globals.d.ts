@@ -12,6 +12,7 @@ export declare global {
   }
   interface Window {
     fetchData: Promise<ContentIndex>
+    shownUrl: URL
     spaNavigate(url: URL, isBack: boolean = false)
     addCleanup(fn: (...args: any[]) => void)
   }

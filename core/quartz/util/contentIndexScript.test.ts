@@ -17,6 +17,7 @@ function runIndexScript(responses: (() => Promise<Response>)[]) {
       ])
     },
     setTimeout: (callback: () => void) => setTimeout(callback, 5),
+    clearTimeout,
   })
   vm.runInContext(contentIndexScript("../../static/contentIndex.json"), window)
   return { index: window.fetchData as Promise<unknown>, requested }
@@ -35,4 +36,24 @@ test("the content index is asked for again after an error, a lost connection, a 
     requested,
     Array(5).fill("https://test.example.com/wiki/static/contentIndex.json"),
   )
+})
+
+test("a content index that arrives slowly is not asked for a second time", async () => {
+  const body = new ReadableStream({
+    start: (controller) => {
+      setTimeout(() => {
+        controller.enqueue(new TextEncoder().encode("{}"))
+        controller.close()
+      }, 50)
+    },
+  })
+  const { index, requested } = runIndexScript([async () => new Response(body)])
+  assert.deepStrictEqual(await index, {})
+  assert.strictEqual(requested.length, 1)
+})
+
+test("a wiki without a content index is asked for it once", async () => {
+  const { index, requested } = runIndexScript([async () => new Response("", { status: 404 })])
+  await assert.rejects(index, /contentIndex\.json is missing/)
+  assert.strictEqual(requested.length, 1)
 })
