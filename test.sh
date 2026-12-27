@@ -44,6 +44,17 @@ sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article
 grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
 ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
 
+theatre=$tmp/public/03-Locations/Theatre.html
+for lazy in image.webm wikilink.webm song.mp3 programme.pdf youtube.com/embed/aaaaaaaaaaa raw.webm; do
+    grep -oE '<(video|audio|iframe)[^>]*>' "$theatre" | grep -F "$lazy" | grep -qF 'loading="lazy"' ||
+        fail "Theatre.html: $lazy is fetched before the reader comes near it"
+done
+grep -qE '<video[^>]* loading="lazy"[^>]*><source[^>]*source\.webm' "$theatre" || fail "Theatre.html: a <video> with <source> is not lazy"
+for own in eager.webm background.mp3; do
+    grep -oE '<(video|audio)[^>]*>' "$theatre" | grep -F "$own" | grep -qvF 'loading=' ||
+        fail "Theatre.html: $own should load the way its author wrote it"
+done
+
 echo "== the repo's own contracts (layers, wiki.yml's callers, secrets)"
 RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
 
