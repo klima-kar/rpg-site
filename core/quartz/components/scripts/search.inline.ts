@@ -1,5 +1,6 @@
-import FlexSearch, { DefaultDocumentSearchResults, FieldOptions } from "flexsearch"
+import { ContentDetails } from "../../plugins/emitters/contentIndex"
 import { registerEscapeHandler, removeAllChildren } from "./util"
+import { findNotes, toWords, Words } from "../../util/noteSearch"
 import { FullSlug, normalizeRelativeURLs, resolveRelative } from "../../util/path"
 
 interface Item {
@@ -13,68 +14,10 @@ interface Item {
 // Can be expanded with things like "term" in the future
 type SearchType = "basic" | "tags"
 let currentSearchTerm: string = ""
-const encoder = (str: string): string[] => {
-  const tokens: string[] = []
-  let bufferStart = -1
-  let bufferEnd = -1
-  const lower = str.toLowerCase()
 
-  let i = 0
-  for (const char of lower) {
-    const code = char.codePointAt(0)!
-
-    const isCJK =
-      (code >= 0x3040 && code <= 0x309f) ||
-      (code >= 0x30a0 && code <= 0x30ff) ||
-      (code >= 0x4e00 && code <= 0x9fff) ||
-      (code >= 0xac00 && code <= 0xd7af) ||
-      (code >= 0x20000 && code <= 0x2a6df)
-
-    const isWhitespace = code === 32 || code === 9 || code === 10 || code === 13
-
-    if (isCJK) {
-      if (bufferStart !== -1) {
-        tokens.push(lower.slice(bufferStart, bufferEnd))
-        bufferStart = -1
-      }
-      tokens.push(char)
-    } else if (isWhitespace) {
-      if (bufferStart !== -1) {
-        tokens.push(lower.slice(bufferStart, bufferEnd))
-        bufferStart = -1
-      }
-    } else {
-      if (bufferStart === -1) bufferStart = i
-      bufferEnd = i + char.length
-    }
-
-    i += char.length
-  }
-
-  if (bufferStart !== -1) {
-    tokens.push(lower.slice(bufferStart))
-  }
-
-  return tokens
-}
-
-type SearchIndex = InstanceType<typeof FlexSearch.Document<Item>>
-const createIndex = (fields: string[]): SearchIndex =>
-  new FlexSearch.Document<Item>({
-    encode: encoder,
-    document: {
-      id: "slug",
-      tag: "tags",
-      index: fields.map((field): FieldOptions<Item> => ({ field, tokenize: "forward" })),
-    },
-  })
-
-const titleIndex = createIndex(["title", "tags"])
-const textIndex = createIndex(["content"])
-const texts: Map<FullSlug, string> = new Map()
+const texts: Map<FullSlug, { content: string; words: Words }> = new Map()
 const textStallMs = 15_000
 const firstTextResultsMs = 500
-const indexingSliceMs = 30
 
 const p = new DOMParser()
 const fetchContentCache: Map<FullSlug, Element[]> = new Map()
@@ -338,7 +281,7 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     return {
       slug,
       title: searchType === "tags" ? data[slug].title : highlight(term, data[slug].title ?? ""),
-      content: highlight(term, texts.get(slug) ?? "", true),
+      content: highlight(term, texts.get(slug)?.content ?? "", true),
       tags: highlightTags(searchType, term.substring(1), data[slug].tags),
     }
   }
@@ -468,45 +411,36 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     void search()
   }
 
-  let lastSearch = 0
-  let lastShown = 0
   async function search() {
-    const searchNumber = ++lastSearch
     const typed = searchBar.value
     searchLayout.classList.toggle("display-results", typed !== "")
+    const data = await fetchData
+    if (!onThisPage || searchBar.value !== typed) return
+
     let searchType: SearchType = typed.startsWith("#") ? "tags" : "basic"
     let query = searchType === "tags" ? typed.substring(1).trim() : typed
-
-    let options: { limit: number; tag?: Record<string, string> } = { limit: numSearchResults }
+    let notes = Object.values<ContentDetails>(data)
     const separatorIndex = query.indexOf(" ")
     if (searchType === "tags" && separatorIndex !== -1) {
-      // search by title and content index and then filter by tag (implemented in flexsearch)
       const tag = query.substring(0, separatorIndex)
-      // return at least 10000 documents, so it is enough to filter them by tag (implemented in flexsearch)
-      options = { limit: Math.max(numSearchResults, 10000), tag: { tags: tag } }
+      notes = notes.filter(({ tags }) => tags.includes(tag))
       // set search type to basic and remove tag from term for proper highlightning and scroll
       searchType = "basic"
       query = query.substring(separatorIndex + 1).trim()
     }
-
-    const data = await loadTitles()
-    const found: DefaultDocumentSearchResults<Item>[] = await Promise.all(
-      searchType === "tags"
-        ? [titleIndex.searchAsync({ query, index: ["tags"], ...options })]
-        : [
-            titleIndex.searchAsync({ query, index: ["title"], ...options }),
-            textIndex.searchAsync({ query, index: ["content"], ...options }),
-          ],
-    )
-    if (!onThisPage || searchBar.value !== typed || searchNumber < lastShown) return
-    lastShown = searchNumber
     currentSearchTerm = query
 
+    const find = (wordsOf: (note: ContentDetails) => Words | undefined) =>
+      findNotes(query, notes, wordsOf, numSearchResults)
     // order titles ahead of content
-    const slugs = found
-      .flat()
-      .flatMap(({ result }) => result.slice(0, numSearchResults) as unknown as FullSlug[])
-    const finalResults = [...new Set(slugs)].map((slug) =>
+    const found =
+      searchType === "tags"
+        ? find(({ tags }) => toWords(tags.join(" ")))
+        : [
+            ...find(({ title }) => toWords(title ?? "")),
+            ...find(({ slug }) => texts.get(slug)?.words),
+          ]
+    const finalResults = [...new Set(found)].map(({ slug }) =>
       formatForDisplay(data, searchType, query, slug),
     )
     await displayResults(finalResults, searchType === "basic" && waitingForText)
@@ -520,27 +454,6 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
   window.addCleanup(() => searchBar.removeEventListener("input", onType))
 
   registerEscapeHandler(container, hideSearch)
-}
-
-let sliceStart = 0
-async function addInSlices(index: SearchIndex, item: Item) {
-  // WHY: indexing a large wiki takes seconds on a phone and must not block typing
-  if (performance.now() - sliceStart > indexingSliceMs) {
-    await new Promise((resolve) => setTimeout(resolve))
-    sliceStart = performance.now()
-  }
-  index.add(item)
-}
-
-let titlesLoad: Promise<ContentIndex> | undefined
-function loadTitles(): Promise<ContentIndex> {
-  titlesLoad ??= fetchData.then(async (data) => {
-    for (const { slug, title, tags } of Object.values(data)) {
-      await addInSlices(titleIndex, { slug, title, tags, content: "" })
-    }
-    return data
-  })
-  return titlesLoad
 }
 
 let textLoaded = false
@@ -569,7 +482,6 @@ async function fetchText(abort: AbortController) {
   const url = new URL("static/searchText.json", import.meta.url)
   const response = await abortWhenStalled(fetch(url, { signal: abort.signal }))
   if (!response.ok || !response.body) throw new Error(`${url}: ${response.status}`)
-  const data = await loadTitles()
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -582,9 +494,7 @@ async function fetchText(abort: AbortController) {
     for (const line of lines) {
       if (line === "[" || line === "") continue
       const [slug, content] = JSON.parse(line.replace(/,$/, "")) as [FullSlug, string]
-      if (!data[slug] || texts.has(slug)) continue
-      await addInSlices(textIndex, { slug, title: "", tags: data[slug].tags, content })
-      texts.set(slug, content)
+      if (!texts.has(slug)) texts.set(slug, { content, words: toWords(content) })
     }
   }
   if (unfinishedLine !== "]") throw new Error(`${url} is incomplete`)
