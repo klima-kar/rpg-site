@@ -45,8 +45,8 @@ export function removeAllChildren(node: HTMLElement) {
 // way less robust - we only care about our own generated redirects after all.
 const canonicalRegex = /<link rel="canonical" href="([^"]*)">/
 
-export async function fetchCanonical(url: URL): Promise<Response> {
-  const res = await fetch(`${url}`)
+export async function fetchCanonical(url: URL, request = fetch): Promise<Response> {
+  const res = await request(`${url}`)
   if (!res.headers.get("content-type")?.startsWith("text/html")) {
     return res
   }
@@ -55,5 +55,25 @@ export async function fetchCanonical(url: URL): Promise<Response> {
   // to allow the caller to read it if it's was not a redirect
   const text = await res.clone().text()
   const [_, redirect] = text.match(canonicalRegex) ?? []
-  return redirect ? fetch(`${new URL(redirect, url)}`) : res
+  return redirect ? request(`${new URL(redirect, url)}`) : res
+}
+
+/**
+ * Resolves once the web font of `family` can draw `text` or has failed; never, if its server does not answer.
+ * The result is the same font under another name, because pixi keeps its measurements by name.
+ */
+export async function webFont(family: string, text: string) {
+  const stylesheets = [...document.head.querySelectorAll<HTMLLinkElement>("link[onload]")]
+  const pending = stylesheets.filter((link) => link.sheet?.media.mediaText !== "all")
+  await Promise.all(
+    pending.map(
+      (link) =>
+        new Promise((resolve) => {
+          link.addEventListener("load", resolve)
+          link.addEventListener("error", resolve)
+        }),
+    ),
+  )
+  await document.fonts.load(`1em ${family}`, text).catch(() => {})
+  return `${family}, sans-serif`
 }

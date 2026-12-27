@@ -19,6 +19,7 @@ import { Group as TweenGroup, Tween as Tweened } from "@tweenjs/tween.js"
 import { getVisited, removeAllChildren } from "./util"
 import { FullSlug, SimpleSlug, resolveRelative, simplifySlug } from "../../util/path"
 import { D3Config } from "../Graph"
+import { webFont } from "./util"
 
 // WHY: pixi's housekeeping ticker requests a frame forever, even when nothing is drawn
 Ticker.system.autoStart = false
@@ -450,6 +451,11 @@ export async function renderGraph(graph: HTMLElement, fullSlug: FullSlug, signal
 
     nodeRenderData.push(nodeRenderDatum)
   }
+
+  const labelText = graphData.nodes.map((n) => n.text).join("")
+  webFont(computedStyleMap["--bodyFont"], labelText).then((font) =>
+    nodeRenderData.forEach(({ label }) => (label.style.fontFamily = font)),
+  )
 
   for (const l of graphData.links) {
     const gfx = new Sprite({

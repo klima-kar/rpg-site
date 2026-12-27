@@ -1,6 +1,6 @@
 import micromorph from "micromorph"
 import { FullSlug, RelativeURL, getFullSlug, normalizeRelativeURLs } from "../../util/path"
-import { fetchCanonical } from "./util"
+import { createNavigate } from "./navigate"
 
 const NODE_TYPE_ELEMENT = 1
 let announcer = document.createElement("route-announcer")
@@ -34,14 +34,26 @@ const getOpts = ({ target }: Event): { url: URL; scroll?: boolean } | undefined 
 }
 
 function notifyNav(url: FullSlug) {
+  const index = fetchData
+  let isShown = true
+  window.addCleanup(() => (isShown = false))
+  // WHY: a script still waiting for the index of a page already left would draw into the next page as well
+  window.fetchData = new Promise((resolve) =>
+    index.then(
+      (data) => isShown && resolve(data),
+      () => {},
+    ),
+  )
   const event: CustomEventMap["nav"] = new CustomEvent("nav", { detail: { url } })
   document.dispatchEvent(event)
+  window.fetchData = index
 }
 
 const cleanupFns: Set<(...args: any[]) => void> = new Set()
 window.addCleanup = (fn) => cleanupFns.add(fn)
 
 function startLoading() {
+  document.querySelector(".navigation-failed")?.setAttribute("hidden", "")
   const loadingBar = document.createElement("div")
   loadingBar.className = "navigation-progress"
   loadingBar.style.width = "0"
@@ -54,32 +66,29 @@ function startLoading() {
   }, 100)
 }
 
-let isNavigating = false
+function stopLoading() {
+  document.querySelector(".navigation-progress")?.remove()
+}
+
+function showFailure(): boolean {
+  const message = document.querySelector(".navigation-failed")
+  message?.removeAttribute("hidden")
+  // WHY: hiding and showing it within one frame does not restart the fade-out
+  message?.getAnimations().forEach((animation) => (animation.currentTime = 0))
+  return message !== null
+}
+
+function leave(url: URL, isBack: boolean) {
+  if (isBack) {
+    window.location.reload()
+  } else {
+    window.location.assign(url)
+  }
+}
+
 let p: DOMParser
-async function _navigate(url: URL, isBack: boolean = false) {
-  isNavigating = true
-  startLoading()
+async function showPage(url: URL, contents: string, isBack: boolean) {
   p = p || new DOMParser()
-  const contents = await fetchCanonical(url)
-    .then((res) => {
-      // WHY: GitHub Pages redirects folder pages to a trailing slash; keep it so relative links resolve
-      const finalUrl = new URL(res.url)
-      if (finalUrl.origin === url.origin && finalUrl.pathname !== url.pathname) {
-        url = new URL(finalUrl.pathname + url.search + url.hash, url.origin)
-      }
-      const contentType = res.headers.get("content-type")
-      if (contentType?.startsWith("text/html")) {
-        return res.text()
-      } else {
-        window.location.assign(url)
-      }
-    })
-    .catch(() => {
-      window.location.assign(url)
-    })
-
-  if (!contents) return
-
   const event: CustomEventMap["prenav"] = new CustomEvent("prenav", { detail: {} })
   document.dispatchEvent(event)
 
@@ -116,7 +125,12 @@ async function _navigate(url: URL, isBack: boolean = false) {
   const elementsToRemove = document.head.querySelectorAll(":not([data-persist])")
   elementsToRemove.forEach((el) => el.remove())
   const elementsToAdd = html.head.querySelectorAll(":not([data-persist])")
-  elementsToAdd.forEach((el) => document.head.appendChild(el))
+  // WHY: a page opened before a deploy has no persistent font links. It takes the <noscript> copy,
+  // which is a real element in a parsed document; a page that has the links must not load them twice.
+  const loaded = new Set([...document.head.querySelectorAll("link")].map((link) => link.href))
+  elementsToAdd.forEach((el) => {
+    if (!loaded.has((el as HTMLLinkElement).href)) document.head.appendChild(el)
+  })
 
   // WHY: the URL changes only now, after the morph, so relative addresses resolve against the new page.
   if (!isBack) {
@@ -127,19 +141,13 @@ async function _navigate(url: URL, isBack: boolean = false) {
   delete announcer.dataset.persist
 }
 
-async function navigate(url: URL, isBack: boolean = false) {
-  if (isNavigating) return
-  isNavigating = true
-  try {
-    await _navigate(url, isBack)
-  } catch (e) {
-    console.error(e)
-    window.location.assign(url)
-  } finally {
-    isNavigating = false
-  }
-}
-
+const { navigate, cancel } = createNavigate({
+  startLoading,
+  stopLoading,
+  showPage,
+  showFailure,
+  leave,
+})
 window.spaNavigate = navigate
 
 function createRouter() {
@@ -150,6 +158,7 @@ function createRouter() {
       event.preventDefault()
 
       if (isSamePage(url) && url.hash) {
+        if (!cancel()) return
         const el = document.getElementById(decodeURIComponent(url.hash.substring(1)))
         el?.scrollIntoView()
         history.pushState({}, "", url)

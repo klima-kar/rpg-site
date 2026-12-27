@@ -4,6 +4,7 @@ import style from "./styles/search.scss"
 import script from "./scripts/search.inline"
 import { classNames } from "../util/lang"
 import { i18n } from "../i18n"
+import { t } from "../util/site"
 
 export interface SearchOptions {
   enablePreview: boolean
@@ -39,6 +40,12 @@ export default ((userOpts?: Partial<SearchOptions>) => {
               aria-label={searchPlaceholder}
               placeholder={searchPlaceholder}
             />
+            <p
+              class="search-status"
+              role="status"
+              data-loading={t("search_text_loading")}
+              data-failed={t("search_text_failed")}
+            ></p>
             <div class="search-layout" data-preview={opts.enablePreview}></div>
           </div>
         </div>

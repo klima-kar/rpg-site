@@ -3,6 +3,8 @@ import { FullSlug, joinSegments } from "../../util/path"
 import { QuartzEmitterPlugin } from "../types"
 
 // @ts-ignore
+import imagesScript from "../../components/scripts/images.inline"
+// @ts-ignore
 import spaRouterScript from "../../components/scripts/spa.inline"
 // @ts-ignore
 import popoverScript from "../../components/scripts/popover.inline"
@@ -91,6 +93,8 @@ function addGlobalPageResources(ctx: BuildCtx, componentResources: ComponentReso
     componentResources.afterDOMLoaded.push(popoverScript)
     componentResources.css.push(popoverStyle)
   }
+
+  componentResources.afterDOMLoaded.push(imagesScript)
 
   if (cfg.analytics?.provider === "google") {
     const tagId = cfg.analytics.tagId

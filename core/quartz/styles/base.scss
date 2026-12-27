@@ -560,6 +560,11 @@ img {
   content-visibility: auto;
 }
 
+// WHY: util/images.ts sets width and height to reserve the space; a theme's own rule still wins
+:where(img[data-natural-size]) {
+  height: auto;
+}
+
 p > img + em {
   display: block;
   transform: translateY(-1rem);
@@ -638,4 +643,32 @@ iframe.pdf {
   background: var(--secondary);
   transition: width 0.2s ease;
   z-index: 9999;
+}
+
+.navigation-failed {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-radius: 5px;
+  background: var(--dark);
+  color: var(--light);
+  transform: translateX(-50%);
+  animation: navigation-failed-end 0.3s ease 8s forwards;
+  z-index: 9999;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+@keyframes navigation-failed-end {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
 }

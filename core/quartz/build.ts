@@ -14,6 +14,7 @@ import chokidar from "chokidar"
 import { ProcessedContent } from "./plugins/vfile"
 import { Argv, BuildCtx } from "./util/ctx"
 import { glob, toPosixPath } from "./util/glob"
+import { readImages } from "./util/images"
 import { trace } from "./util/trace"
 import { options } from "./util/sourcemap"
 import { Mutex } from "async-mutex"
@@ -81,7 +82,11 @@ async function buildQuartz(argv: Argv, mut: Mutex, clientRefresh: () => void) {
   ctx.allFiles = allFiles
   ctx.allSlugs = allFiles.map((fp) => slugifyFilePath(fp as FilePath))
 
-  const parsedFiles = await parseMarkdown(ctx, filePaths)
+  const [parsedFiles, images] = await Promise.all([
+    parseMarkdown(ctx, filePaths),
+    readImages(argv.directory, allFiles),
+  ])
+  ctx.images = images
   const filteredContent = filterContent(ctx, parsedFiles)
 
   await emitContent(ctx, filteredContent)
@@ -222,6 +227,11 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
   )
   ctx.allSlugs = [...new Set([...ctx.allFiles.map((fp) => slugifyFilePath(fp)), ...aliases])]
 
+  ctx.images = await readImages(
+    argv.directory,
+    Object.keys(changesSinceLastBuild) as FilePath[],
+    ctx.images,
+  )
   const parsed = await parseMarkdown(ctx, pathsToParse)
   for (const content of parsed) {
     contentMap.set(content[1].data.relativePath!, {

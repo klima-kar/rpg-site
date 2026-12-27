@@ -1,6 +1,10 @@
 import { i18n } from "../i18n"
 import { FullSlug, getFileExtension, joinSegments, pathToRoot } from "../util/path"
-import { CSSResourceToStyleElement, JSResourceToScriptElement } from "../util/resources"
+import {
+  CSSResourceToStyleElement,
+  JSResourceToScriptElement,
+  NonBlockingStylesheet,
+} from "../util/resources"
 import { googleFontHref, googleFontSubsetHref } from "../util/theme"
 import { QuartzComponent, QuartzComponentConstructor, QuartzComponentProps } from "./types"
 import { unescapeHTML } from "../util/escape"
@@ -44,9 +48,12 @@ export default (() => {
           <>
             <link rel="preconnect" href="https://fonts.googleapis.com" />
             <link rel="preconnect" href="https://fonts.gstatic.com" />
-            <link rel="stylesheet" href={googleFontHref(cfg.theme)} />
+            <NonBlockingStylesheet href={googleFontHref(cfg.theme)} persist />
             {cfg.theme.typography.title && (
-              <link rel="stylesheet" href={googleFontSubsetHref(cfg.theme, cfg.pageTitle)} />
+              <NonBlockingStylesheet
+                href={googleFontSubsetHref(cfg.theme, cfg.pageTitle)}
+                persist
+              />
             )}
           </>
         )}
