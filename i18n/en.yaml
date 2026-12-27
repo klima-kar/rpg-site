@@ -45,6 +45,7 @@ filter_count: "{shown} of {total}"
 search_text_loading: Loading the text of the notes, more results will follow…
 search_text_failed: The text of the notes did not load, so results are incomplete. Trying again as you type.
 catalog_top_group: Party and factions
+navigation_failed: No connection, the page did not load. Try again.
 
 metadata: Metadata
 value_true: "Yes"

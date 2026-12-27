@@ -45,6 +45,7 @@ filter_count: "{shown} z {total}"
 search_text_loading: Wczytuję treść notatek, pojawi się więcej wyników…
 search_text_failed: Treść notatek się nie wczytała, wyniki są niepełne. Spróbuję ponownie, gdy będziesz pisać.
 catalog_top_group: Bohaterowie i frakcje
+navigation_failed: Brak połączenia, strona się nie wczytała. Spróbuj ponownie.
 
 metadata: Metadane
 value_true: "Tak"

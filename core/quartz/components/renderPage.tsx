@@ -10,6 +10,8 @@ import { visit } from "unist-util-visit"
 import { Root, Element, ElementContent } from "hast"
 import { GlobalConfiguration } from "../cfg"
 import { i18n } from "../i18n"
+import { contentIndexScript } from "../util/contentIndexScript"
+import { t } from "../util/site"
 import { styleText } from "util"
 
 interface RenderComponents {
@@ -29,7 +31,6 @@ export function pageResources(
   staticResources: StaticResources,
 ): StaticResources {
   const contentIndexPath = joinSegments(baseDir, "static/contentIndex.json")
-  const contentIndexScript = `const fetchData = fetch("${contentIndexPath}").then(data => data.json())`
 
   const resources: StaticResources = {
     css: [
@@ -48,7 +49,7 @@ export function pageResources(
         loadTime: "beforeDOMReady",
         contentType: "inline",
         spaPreserve: true,
-        script: contentIndexScript,
+        script: contentIndexScript(contentIndexPath),
       },
       ...staticResources.js,
     ],
@@ -293,6 +294,9 @@ export function renderPage(
             {RightComponent}
             <Footer {...componentData} />
           </Body>
+          <p class="navigation-failed" role="alert" hidden>
+            {t("navigation_failed")}
+          </p>
         </div>
       </body>
       {pageResources.js
