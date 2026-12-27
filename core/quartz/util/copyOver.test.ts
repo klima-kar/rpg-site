@@ -3,11 +3,11 @@ import assert from "node:assert"
 import fs from "fs"
 import os from "os"
 import path from "path"
-import { copyFile } from "./copyFile"
+import { copyOver } from "./copyOver"
 
-describe("copyFile", () => {
+describe("copyOver", () => {
   const inTempDir = async (run: (at: (name: string) => string) => Promise<void>) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copy-file-"))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copy-over-"))
     try {
       await run((name) => path.join(dir, name))
     } finally {
@@ -18,7 +18,7 @@ describe("copyFile", () => {
   test("creates a new file", () =>
     inTempDir(async (at) => {
       fs.writeFileSync(at("src"), "new")
-      await copyFile(at("src"), at("dest"))
+      await copyOver(at("src"), at("dest"))
       assert.strictEqual(fs.readFileSync(at("dest"), "utf8"), "new")
     }))
 
@@ -26,14 +26,14 @@ describe("copyFile", () => {
     inTempDir(async (at) => {
       fs.writeFileSync(at("src"), "new")
       fs.writeFileSync(at("dest"), "old and longer")
-      await copyFile(at("src"), at("dest"))
+      await copyOver(at("src"), at("dest"))
       assert.strictEqual(fs.readFileSync(at("dest"), "utf8"), "new")
     }))
 
   test("keeps the existing file when the source is gone", () =>
     inTempDir(async (at) => {
       fs.writeFileSync(at("dest"), "old")
-      await assert.rejects(copyFile(at("src"), at("dest")), { code: "ENOENT" })
+      await assert.rejects(copyOver(at("src"), at("dest")), { code: "ENOENT" })
       assert.strictEqual(fs.readFileSync(at("dest"), "utf8"), "old")
     }))
 })

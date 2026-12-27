@@ -1,7 +1,7 @@
 import { FilePath, QUARTZ, joinSegments } from "../../util/path"
 import { QuartzEmitterPlugin } from "../types"
 import fs from "fs"
-import { copyFile } from "../../util/copyFile"
+import { copyOver } from "../../util/copyOver"
 import { glob } from "../../util/glob"
 import { dirname } from "path"
 
@@ -16,7 +16,7 @@ export const Static: QuartzEmitterPlugin = () => ({
       const src = joinSegments(staticPath, fp) as FilePath
       const dest = joinSegments(outputStaticPath, fp) as FilePath
       await fs.promises.mkdir(dirname(dest), { recursive: true })
-      await copyFile(src, dest)
+      await copyOver(src, dest)
       yield dest
     }
   },

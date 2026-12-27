@@ -2,7 +2,7 @@ import { FilePath, joinSegments, slugifyFilePath } from "../../util/path"
 import { QuartzEmitterPlugin } from "../types"
 import path from "path"
 import fs from "fs"
-import { copyFile } from "../../util/copyFile"
+import { copyOver } from "../../util/copyOver"
 import { glob } from "../../util/glob"
 import { Argv } from "../../util/ctx"
 import { QuartzConfig } from "../../cfg"
@@ -12,7 +12,7 @@ const filesToCopy = async (argv: Argv, cfg: QuartzConfig) => {
   return await glob("**", argv.directory, ["**/*.md", ...cfg.configuration.ignorePatterns])
 }
 
-const copyAsset = async (argv: Argv, fp: FilePath) => {
+const copyFile = async (argv: Argv, fp: FilePath) => {
   const src = joinSegments(argv.directory, fp) as FilePath
 
   const name = slugifyFilePath(fp)
@@ -22,7 +22,7 @@ const copyAsset = async (argv: Argv, fp: FilePath) => {
   const dir = path.dirname(dest) as FilePath
   await fs.promises.mkdir(dir, { recursive: true })
 
-  await copyFile(src, dest)
+  await copyOver(src, dest)
   return dest
 }
 
@@ -32,7 +32,7 @@ export const Assets: QuartzEmitterPlugin = () => {
     async *emit({ argv, cfg }) {
       const fps = await filesToCopy(argv, cfg)
       for (const fp of fps) {
-        yield copyAsset(argv, fp)
+        yield copyFile(argv, fp)
       }
     },
     async *partialEmit(ctx, _content, _resources, changeEvents) {
@@ -41,7 +41,7 @@ export const Assets: QuartzEmitterPlugin = () => {
         if (ext === ".md") continue
 
         if (changeEvent.type === "add" || changeEvent.type === "change") {
-          yield copyAsset(ctx.argv, changeEvent.path)
+          yield copyFile(ctx.argv, changeEvent.path)
         } else if (changeEvent.type === "delete") {
           const name = slugifyFilePath(changeEvent.path)
           const dest = joinSegments(ctx.argv.output, name) as FilePath
