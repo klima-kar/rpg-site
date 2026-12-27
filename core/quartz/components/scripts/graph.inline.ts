@@ -14,18 +14,14 @@ import {
   drag,
   zoom,
 } from "d3"
-import { Text, Graphics, Application, Container, Circle } from "pixi.js"
+import { Text, Graphics, Application, Container, Circle, Sprite, Texture, Ticker } from "pixi.js"
 import { Group as TweenGroup, Tween as Tweened } from "@tweenjs/tween.js"
 import { registerEscapeHandler, removeAllChildren } from "./util"
 import { FullSlug, SimpleSlug, getFullSlug, resolveRelative, simplifySlug } from "../../util/path"
 import { D3Config } from "../Graph"
 
-type GraphicsInfo = {
-  color: string
-  gfx: Graphics
-  alpha: number
-  active: boolean
-}
+// WHY: pixi's housekeeping ticker requests a frame forever, even when nothing is drawn
+Ticker.system.autoStart = false
 
 type NodeData = {
   id: SimpleSlug
@@ -43,11 +39,15 @@ type LinkData = {
   target: NodeData
 } & SimulationLinkDatum<NodeData>
 
-type LinkRenderData = GraphicsInfo & {
+type LinkRenderData = {
+  gfx: Sprite
+  active: boolean
   simulationData: LinkData
 }
 
-type NodeRenderData = GraphicsInfo & {
+type NodeRenderData = {
+  gfx: Graphics
+  active: boolean
   simulationData: NodeData
   label: Text
 }
@@ -64,7 +64,7 @@ function addToVisited(slug: SimpleSlug) {
 }
 
 type TweenNode = {
-  update: (time: number) => void
+  update: (time: number) => boolean
   stop: () => void
 }
 
@@ -96,7 +96,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
     ]),
   )
   const links: SimpleLinkData[] = []
-  const tags: SimpleSlug[] = []
+  const tags = new Set<SimpleSlug>()
   const validLinks = new Set(data.keys())
 
   const tweens = new Map<string, TweenNode>()
@@ -114,12 +114,21 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
         .filter((tag) => !removeTags.includes(tag))
         .map((tag) => simplifySlug(("tags/" + tag) as FullSlug))
 
-      tags.push(...localTags.filter((tag) => !tags.includes(tag)))
-
       for (const tag of localTags) {
+        tags.add(tag)
         links.push({ source: source, target: tag })
       }
     }
+  }
+
+  const neighbours = new Map<SimpleSlug, { outgoing: SimpleSlug[]; incoming: SimpleSlug[] }>()
+  const neighboursOf = (id: SimpleSlug) => {
+    if (!neighbours.has(id)) neighbours.set(id, { outgoing: [], incoming: [] })
+    return neighbours.get(id)!
+  }
+  for (const { source, target } of links) {
+    neighboursOf(source).outgoing.push(target)
+    neighboursOf(target).incoming.push(source)
   }
 
   const neighbourhood = new Set<SimpleSlug>()
@@ -133,9 +142,8 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
         wl.push("__SENTINEL")
       } else {
         neighbourhood.add(cur)
-        const outgoing = links.filter((l) => l.source === cur)
-        const incoming = links.filter((l) => l.target === cur)
-        wl.push(...outgoing.map((l) => l.target), ...incoming.map((l) => l.source))
+        const { outgoing, incoming } = neighboursOf(cur)
+        wl.push(...outgoing, ...incoming)
       }
     }
   } else {
@@ -151,14 +159,21 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
       tags: data.get(url)?.tags ?? [],
     }
   })
+  const nodeById = new Map<SimpleSlug, NodeData>(nodes.map((n) => [n.id, n]))
   const graphData: { nodes: NodeData[]; links: LinkData[] } = {
     nodes,
     links: links
       .filter((l) => neighbourhood.has(l.source) && neighbourhood.has(l.target))
       .map((l) => ({
-        source: nodes.find((n) => n.id === l.source)!,
-        target: nodes.find((n) => n.id === l.target)!,
+        source: nodeById.get(l.source)!,
+        target: nodeById.get(l.target)!,
       })),
+  }
+
+  const linkCounts = new Map<SimpleSlug, number>()
+  for (const { source, target } of graphData.links) {
+    linkCounts.set(source.id, (linkCounts.get(source.id) ?? 0) + 1)
+    if (target !== source) linkCounts.set(target.id, (linkCounts.get(target.id) ?? 0) + 1)
   }
 
   const width = graph.offsetWidth
@@ -206,10 +221,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
   }
 
   function nodeRadius(d: NodeData) {
-    const numLinks = graphData.links.filter(
-      (l) => l.source.id === d.id || l.target.id === d.id,
-    ).length
-    return 2 + Math.sqrt(numLinks)
+    return 2 + Math.sqrt(linkCounts.get(d.id) ?? 0)
   }
 
   let hoveredNodeId: string | null = null
@@ -262,13 +274,16 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
         alpha = l.active ? 1 : 0.2
       }
 
-      l.color = l.active ? computedStyleMap["--gray"] : computedStyleMap["--lightgray"]
-      tweenGroup.add(new Tweened<LinkRenderData>(l).to({ alpha }, 200))
+      l.gfx.tint = l.active ? computedStyleMap["--gray"] : computedStyleMap["--lightgray"]
+      tweenGroup.add(new Tweened<Sprite>(l.gfx).to({ alpha }, 200))
     }
 
     tweenGroup.getAll().forEach((tw) => tw.start())
     tweens.set("link", {
-      update: tweenGroup.update.bind(tweenGroup),
+      update(time) {
+        tweenGroup.update(time)
+        return tweenGroup.getAll().some((tw) => tw.isPlaying())
+      },
       stop() {
         tweenGroup.getAll().forEach((tw) => tw.stop())
       },
@@ -309,7 +324,10 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
 
     tweenGroup.getAll().forEach((tw) => tw.start())
     tweens.set("label", {
-      update: tweenGroup.update.bind(tweenGroup),
+      update(time) {
+        tweenGroup.update(time)
+        return tweenGroup.getAll().some((tw) => tw.isPlaying())
+      },
       stop() {
         tweenGroup.getAll().forEach((tw) => tw.stop())
       },
@@ -333,7 +351,10 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
 
     tweenGroup.getAll().forEach((tw) => tw.start())
     tweens.set("hover", {
-      update: tweenGroup.update.bind(tweenGroup),
+      update(time) {
+        tweenGroup.update(time)
+        return tweenGroup.getAll().some((tw) => tw.isPlaying())
+      },
       stop() {
         tweenGroup.getAll().forEach((tw) => tw.stop())
       },
@@ -344,6 +365,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
     renderNodes()
     renderLinks()
     renderLabels()
+    requestDraw()
   }
 
   tweens.forEach((tween) => tween.stop())
@@ -368,7 +390,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
 
   const labelsContainer = new Container<Text>({ zIndex: 3, isRenderGroup: true })
   const nodesContainer = new Container<Graphics>({ zIndex: 2, isRenderGroup: true })
-  const linkContainer = new Container<Graphics>({ zIndex: 1, isRenderGroup: true })
+  const linkContainer = new Container<Sprite>({ zIndex: 1, isRenderGroup: true })
   stage.addChild(nodesContainer, labelsContainer, linkContainer)
 
   for (const n of graphData.nodes) {
@@ -426,8 +448,6 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
       simulationData: n,
       gfx,
       label,
-      color: color(n),
-      alpha: 1,
       active: false,
     }
 
@@ -435,14 +455,17 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
   }
 
   for (const l of graphData.links) {
-    const gfx = new Graphics({ interactive: false, eventMode: "none" })
+    const gfx = new Sprite({
+      texture: Texture.WHITE,
+      anchor: { x: 0, y: 0.5 },
+      tint: computedStyleMap["--lightgray"],
+      eventMode: "none",
+    })
     linkContainer.addChild(gfx)
 
     const linkRenderDatum: LinkRenderData = {
       simulationData: l,
       gfx,
-      color: computedStyleMap["--lightgray"],
-      alpha: 1,
       active: false,
     }
 
@@ -512,46 +535,66 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
           // zoom adjusts opacity of labels too
           const scale = transform.k * opacityScale
           let scaleOpacity = Math.max((scale - 1) / 3.75, 0)
-          const activeNodes = nodeRenderData.filter((n) => n.active).flatMap((n) => n.label)
 
-          for (const label of labelsContainer.children) {
-            if (!activeNodes.includes(label)) {
-              label.alpha = scaleOpacity
-            }
+          for (const n of nodeRenderData) {
+            if (!n.active) n.label.alpha = scaleOpacity
           }
+          requestDraw()
         }),
     )
   }
 
-  let stopAnimation = false
-  function animate(time: number) {
-    if (stopAnimation) return
+  let onScreen = false
+  let pendingFrame = 0
+  function requestDraw() {
+    if (onScreen && !pendingFrame) pendingFrame = requestAnimationFrame(draw)
+  }
+
+  function draw(time: number) {
+    pendingFrame = 0
+    let tweening = false
+    tweens.forEach((t) => {
+      if (t.update(time)) tweening = true
+    })
+
     for (const n of nodeRenderData) {
       const { x, y } = n.simulationData
       if (!x || !y) continue
       n.gfx.position.set(x + width / 2, y + height / 2)
-      if (n.label) {
-        n.label.position.set(x + width / 2, y + height / 2)
-      }
+      n.label.position.set(x + width / 2, y + height / 2)
     }
 
     for (const l of linkRenderData) {
-      const linkData = l.simulationData
-      l.gfx.clear()
-      l.gfx.moveTo(linkData.source.x! + width / 2, linkData.source.y! + height / 2)
-      l.gfx
-        .lineTo(linkData.target.x! + width / 2, linkData.target.y! + height / 2)
-        .stroke({ alpha: l.alpha, width: 1, color: l.color })
+      const { source, target } = l.simulationData
+      const dx = target.x! - source.x!
+      const dy = target.y! - source.y!
+      l.gfx.position.set(source.x! + width / 2, source.y! + height / 2)
+      l.gfx.scale.x = Math.hypot(dx, dy)
+      l.gfx.rotation = Math.atan2(dy, dx)
     }
 
-    tweens.forEach((t) => t.update(time))
     app.renderer.render(stage)
-    requestAnimationFrame(animate)
+    if (tweening) requestDraw()
   }
 
-  requestAnimationFrame(animate)
+  simulation.on("tick", requestDraw)
+  app.renderer.runners.contextChange.add({ contextChange: requestDraw })
+  const observer = new IntersectionObserver(
+    (entries) => {
+      onScreen = entries[entries.length - 1].isIntersecting
+      requestDraw()
+    },
+    { rootMargin: "50%" },
+  )
+  observer.observe(app.canvas)
+  document.addEventListener("visibilitychange", requestDraw)
+
   return () => {
-    stopAnimation = true
+    observer.disconnect()
+    document.removeEventListener("visibilitychange", requestDraw)
+    simulation.stop()
+    onScreen = false
+    cancelAnimationFrame(pendingFrame)
     app.destroy()
   }
 }
