@@ -41,22 +41,27 @@ function coerceDate(fp: string, d: any): Date {
 let gitDates: { buildId: string; byPath: Map<string, number> } | undefined
 
 /** When each file of the repository last changed, by its path in it; merge commits do not count. */
-function latestModifiedDates(repo: Repository, workdir: string, buildId: string) {
+function latestModifiedDates(workdir: string, buildId: string) {
   if (gitDates?.buildId === buildId) return gitDates.byPath
 
   const byPath = new Map<string, number>()
   gitDates = { buildId, byPath }
-  if (repo.isEmpty()) return byPath
 
-  // WHY: git ignores a repository of another user (a container's mount) unless told it is safe.
-  const log = execFileSync(
-    "git",
-    [
-      ...["-c", "safe.directory=*", "-C", workdir],
-      ...["log", "--no-merges", "--no-renames", "--name-only", "-z", "--format=%x01%ct"],
-    ],
-    { encoding: "utf-8", maxBuffer: Infinity },
-  )
+  let log: string
+  try {
+    // WHY: git ignores a repository of another user (a container's mount) unless told it is safe.
+    log = execFileSync(
+      "git",
+      [
+        ...["-c", "safe.directory=*", "-c", "log.showSignature=false", "-C", workdir],
+        ...["log", "--no-merges", "--no-renames", "--name-only", "-z", "--format=%x01%ct"],
+      ],
+      { encoding: "utf-8", maxBuffer: Infinity },
+    )
+  } catch (err) {
+    console.log(styleText("yellow", `\nWarning: no page dates from git: ${(err as Error).message}`))
+    return byPath
+  }
   let committed = 0
   for (const entry of log.split("\0")) {
     if (entry.startsWith("\x01")) {
@@ -94,7 +99,7 @@ export const CreatedModifiedDate: QuartzTransformerPlugin<Partial<Options>> = (u
             }
           }
           if (repo) {
-            latestModified = latestModifiedDates(repo, repositoryWorkdir!, ctx.buildId)
+            latestModified = latestModifiedDates(repositoryWorkdir!, ctx.buildId)
           }
 
           return async (_tree, file) => {

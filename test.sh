@@ -163,6 +163,8 @@ commit() {
     GIT_AUTHOR_DATE=$1 GIT_COMMITTER_DATE=$1 git -C "$tmp/git-wiki" -c user.name=test -c user.email=test@example.com "${@:2}"
 }
 git init -q -b main "$tmp/git-wiki"
+"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null 2>&1 ||
+    fail "a wiki in a repository without commits was not built"
 git -C "$tmp/git-wiki" add .
 commit 2020-01-01T12:00:00Z commit -qm all
 git -C "$tmp/git-wiki" switch -qc side
