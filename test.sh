@@ -27,7 +27,7 @@ wiki=$tmp/wiki
 echo "== the starter theme builds the synthetic wiki"
 "$ROOT/build.sh" "$wiki" --tree "$tree" --out "$tmp/public"
 for page in index.html "01-Sessions/Session-1---The-Road.html" 02-People/Party/Ana.html 03-Locations/Harbor.html \
-    static/contentIndex.json sitemap.xml; do
+    static/contentIndex.json static/searchText.json sitemap.xml; do
     [[ -s $tmp/public/$page ]] || fail "$page was not built"
 done
 grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site title"
@@ -50,6 +50,12 @@ RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
 edit_site_json() {
     python3 -c 'import json, sys; path = sys.argv[1]; site = json.load(open(path)); site.update(json.loads(sys.argv[2])); open(path, "w").write(json.dumps(site, ensure_ascii=False, indent=2) + "\n")' "$@"
 }
+
+echo "== the text of the notes is in searchText.json, one note per line, and not in contentIndex.json"
+grep -q '^\["03-Locations/Observatory",".*The tide follows' "$tmp/public/static/searchText.json" ||
+    fail "searchText.json: no line with the text of Observatory"
+grep -qF '"03-Locations/Observatory":{' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json: no Observatory"
+! grep -qF 'The tide follows' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json holds the text of a note"
 
 echo "== interface strings come from i18n/<language>.yaml, site.json's strings override single keys"
 grep -qF '>Latest session<' "$tmp/public/index.html" || fail "index.html: no string from i18n/en.yaml"

@@ -15,7 +15,6 @@ export type ContentDetails = {
   title: string
   links: SimpleSlug[]
   tags: string[]
-  content: string
   richContent?: string
   date?: Date
   description?: string
@@ -99,17 +98,18 @@ export const ContentIndex: QuartzEmitterPlugin<Partial<Options>> = (opts) => {
     async *emit(ctx, content) {
       const cfg = ctx.cfg.configuration
       const linkIndex: ContentIndexMap = new Map()
+      const texts: Map<FullSlug, string> = new Map()
       for (const [tree, file] of content) {
         const slug = file.data.slug!
         const date = getDate(ctx.cfg.configuration, file.data) ?? new Date()
         if (opts?.includeEmptyFiles || (file.data.text && file.data.text !== "")) {
+          texts.set(slug, file.data.text ?? "")
           linkIndex.set(slug, {
             slug,
             filePath: file.data.relativePath!,
             title: file.data.frontmatter?.title!,
             links: file.data.links ?? [],
             tags: file.data.frontmatter?.tags ?? [],
-            content: file.data.text ?? "",
             richContent: opts?.rssFullHtml
               ? escapeHTML(toHtml(tree as Root, { allowDangerousHtml: true }))
               : undefined,
@@ -137,22 +137,26 @@ export const ContentIndex: QuartzEmitterPlugin<Partial<Options>> = (opts) => {
         })
       }
 
-      const fp = joinSegments("static", "contentIndex") as FullSlug
       const simplifiedIndex = Object.fromEntries(
-        Array.from(linkIndex).map(([slug, content]) => {
-          // remove description and from content index as nothing downstream
-          // actually uses it. we only keep it in the index as we need it
-          // for the RSS feed
-          delete content.description
-          delete content.date
-          return [slug, content]
-        }),
+        Array.from(linkIndex, ([slug, { filePath, title, links, tags }]) => [
+          slug,
+          { slug, filePath, title, links, tags },
+        ]),
       )
 
       yield write({
         ctx,
         content: JSON.stringify(simplifiedIndex),
-        slug: fp,
+        slug: joinSegments("static", "contentIndex") as FullSlug,
+        ext: ".json",
+      })
+
+      // WHY: every page loads contentIndex.json, only search needs the text; search reads it line by line
+      const textLines = Array.from(texts, (entry) => JSON.stringify(entry))
+      yield write({
+        ctx,
+        content: `[\n${textLines.join(",\n")}\n]`,
+        slug: joinSegments("static", "searchText") as FullSlug,
         ext: ".json",
       })
     },
