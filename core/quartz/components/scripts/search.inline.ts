@@ -390,6 +390,7 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
 
   async function displayPreview(el: HTMLElement | null) {
     if (!searchLayout || !enablePreview || !el || !preview) return
+    if (getComputedStyle(preview).display === "none") return
     const slug = el.id as FullSlug
     const innerDiv = await fetchContent(slug).then((contents) =>
       contents.flatMap((el) => [...highlightHTML(currentSearchTerm, el as HTMLElement).children]),
