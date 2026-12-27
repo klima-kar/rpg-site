@@ -4,13 +4,21 @@ import { fetchCanonical } from "./util"
 
 const p = new DOMParser()
 let activeAnchor: HTMLAnchorElement | null = null
+let hoverTimer: number | undefined
+// WHY: must match $mobile, under which popover.scss hides popovers
+const popoversHidden = window.matchMedia("(max-width: 800px)")
 
 async function mouseEnterHandler(
   this: HTMLAnchorElement,
   { clientX, clientY }: { clientX: number; clientY: number },
 ) {
   const link = (activeAnchor = this)
-  if (link.dataset.noPopover === "true") {
+  if (link.dataset.noPopover === "true" || popoversHidden.matches) {
+    return
+  }
+
+  await new Promise((resolve) => (hoverTimer = window.setTimeout(resolve, 100)))
+  if (activeAnchor !== link) {
     return
   }
 
@@ -115,12 +123,14 @@ async function mouseEnterHandler(
 }
 
 function clearActivePopover() {
+  clearTimeout(hoverTimer)
   activeAnchor = null
   const allPopoverElements = document.querySelectorAll(".popover")
   allPopoverElements.forEach((popoverElement) => popoverElement.classList.remove("active-popover"))
 }
 
 document.addEventListener("nav", () => {
+  window.addCleanup(clearActivePopover)
   const links = [...document.querySelectorAll("a.internal")] as HTMLAnchorElement[]
   for (const link of links) {
     link.addEventListener("mouseenter", mouseEnterHandler)
