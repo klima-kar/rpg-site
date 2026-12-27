@@ -23,6 +23,8 @@ interface MacroType {
   [key: string]: string | Args[]
 }
 
+export const katexStylesheet = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
+
 export const Latex: QuartzTransformerPlugin<Partial<Options>> = (opts) => {
   const engine = opts?.renderEngine ?? "katex"
   const macros = opts?.customMacros ?? {}
@@ -54,22 +56,6 @@ export const Latex: QuartzTransformerPlugin<Partial<Options>> = (opts) => {
             ],
           ]
         }
-      }
-    },
-    externalResources() {
-      switch (engine) {
-        case "katex":
-          return {
-            css: [{ content: "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" }],
-            js: [
-              {
-                // fix copy behaviour: https://github.com/KaTeX/KaTeX/blob/main/contrib/copy-tex/README.md
-                src: "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/copy-tex.min.js",
-                loadTime: "afterDOMReady",
-                contentType: "external",
-              },
-            ],
-          }
       }
     },
   }
