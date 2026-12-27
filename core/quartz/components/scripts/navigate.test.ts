@@ -144,7 +144,7 @@ test("back asks the server first and takes an old copy only when that fails", as
   assert.deepStrictEqual(cacheModes(mock.calls), ["default"])
   mock.resetCalls()
   await navigate("/drops-once", true)
-  assert.deepStrictEqual(cacheModes(mock.calls), ["default", "force-cache"])
+  assert.deepStrictEqual(cacheModes(mock.calls), ["default", "only-if-cached"])
   assert.deepStrictEqual(seen, ["back to /a: page a", "back to /drops-once: page read before"])
 })
 

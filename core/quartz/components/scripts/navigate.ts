@@ -51,7 +51,7 @@ export function createNavigate(view: View, stallMs = 15_000) {
     try {
       const res = await load(url).catch((e) => {
         if (!isBack || current !== latest) throw e
-        return load(url, { cache: "force-cache" })
+        return load(url, { cache: "only-if-cached", mode: "same-origin" })
       })
       const contents = isHtml(res) && res.status < 500 ? await res.text() : undefined
       if (current !== latest) return
