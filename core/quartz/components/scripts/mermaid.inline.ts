@@ -190,12 +190,12 @@ document.addEventListener("nav", async () => {
   const nodes = center.querySelectorAll("code.mermaid") as NodeListOf<HTMLElement>
   if (nodes.length === 0) return
 
-  let drawn = false
+  let isShown = true
+  let isFontReady = false
+  window.addCleanup(() => (isShown = false))
   const codeFont = getComputedStyle(document.documentElement).getPropertyValue("--codeFont")
-  webFont(codeFont, [...nodes].map((node) => node.innerText).join("")).then(() => {
-    // WHY: mermaid sizes its boxes to the font of the moment
-    if (drawn && nodes[0].isConnected) renderMermaid()
-  })
+  const font = webFont(codeFont, [...nodes].map((node) => node.innerText).join(""))
+  font.then(() => (isFontReady = true))
 
   mermaidImport ||= await import(
     // @ts-ignore
@@ -247,8 +247,10 @@ document.addEventListener("nav", async () => {
     await mermaid.run({ nodes })
   }
 
+  // WHY: mermaid sizes its boxes to the font of the moment
+  const isFontLate = !isFontReady
   await renderMermaid()
-  drawn = true
+  if (isFontLate) font.then(() => isShown && renderMermaid())
   document.addEventListener("themechange", renderMermaid)
   window.addCleanup(() => document.removeEventListener("themechange", renderMermaid))
 
