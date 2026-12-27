@@ -3,10 +3,10 @@ import { Card } from "./Card"
 import {
   alsoIn,
   coverImage,
+  coverOnPage,
   fold,
   folderName,
   groupOf,
-  imageHref,
   pageTitle,
   sectionId,
   stringList,
@@ -15,6 +15,7 @@ import {
 import { QuartzPluginData } from "../../plugins/vfile"
 import { BuildCtx, BuildTimeTrieData } from "../../util/ctx"
 import { FileTrieNode } from "../../util/fileTrie"
+import { PageImage } from "../../util/images"
 import { FullSlug, resolveRelative } from "../../util/path"
 import { plural, t } from "../../util/site"
 
@@ -31,9 +32,9 @@ export function href(l: Listing, target: string): string {
   return resolveRelative(l.slug, target as FullSlug)
 }
 
-export function img(l: Listing, file: QuartzPluginData | null | undefined): string | undefined {
+export function img(l: Listing, file: QuartzPluginData | null | undefined): PageImage | undefined {
   const cover = coverImage(file)
-  return cover ? imageHref(l.slug, cover) : undefined
+  return cover ? coverOnPage(l.ctx, l.slug, cover) : undefined
 }
 
 export function byTitle(l: Listing) {

@@ -10,6 +10,7 @@ import {
   pathToRoot,
   slugifyFilePath,
 } from "../../util/path"
+import { pageImage, PageImage } from "../../util/images"
 import { escapeRegex, layout, SiteLayout, t } from "../../util/site"
 
 const PLACEHOLDER = /(^|\/)placeholder\.webp$/
@@ -49,9 +50,11 @@ export function coverImage(file: QuartzPluginData | null | undefined): string | 
   return resolved
 }
 
-export function imageHref(currentSlug: FullSlug, image: string): string {
-  if (isAbsoluteURL(image)) return image
-  return joinSegments(pathToRoot(currentSlug), slugifyFilePath(image as FilePath))
+/** The image `cover` (as returned by coverImage) on the page `slug`. */
+export function coverOnPage(ctx: BuildCtx, slug: FullSlug, cover: string): PageImage {
+  if (isAbsoluteURL(cover)) return { src: cover }
+  const src = joinSegments(pathToRoot(slug), slugifyFilePath(cover as FilePath))
+  return pageImage(ctx.images, slug, src)
 }
 
 export function pageTitle(file: QuartzPluginData): string {

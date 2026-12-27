@@ -4,6 +4,7 @@ import path from "path"
 import fs from "fs"
 import { glob } from "../../util/glob"
 import { Argv } from "../../util/ctx"
+import { deleteCopies, rewriteCopies, writeCopies } from "../../util/images"
 import { QuartzConfig } from "../../cfg"
 
 const filesToCopy = async (argv: Argv, cfg: QuartzConfig) => {
@@ -28,11 +29,14 @@ const copyFile = async (argv: Argv, fp: FilePath) => {
 export const Assets: QuartzEmitterPlugin = () => {
   return {
     name: "Assets",
-    async *emit({ argv, cfg }) {
+    async *emit(ctx) {
+      const { argv, cfg } = ctx
       const fps = await filesToCopy(argv, cfg)
+      const smallerCopies = writeCopies(ctx, fps)
       for (const fp of fps) {
         yield copyFile(argv, fp)
       }
+      await smallerCopies
     },
     async *partialEmit(ctx, _content, _resources, changeEvents) {
       for (const changeEvent of changeEvents) {
@@ -41,10 +45,12 @@ export const Assets: QuartzEmitterPlugin = () => {
 
         if (changeEvent.type === "add" || changeEvent.type === "change") {
           yield copyFile(ctx.argv, changeEvent.path)
+          await rewriteCopies(ctx, changeEvent.path)
         } else if (changeEvent.type === "delete") {
           const name = slugifyFilePath(changeEvent.path)
           const dest = joinSegments(ctx.argv.output, name) as FilePath
           await fs.promises.unlink(dest)
+          await deleteCopies(ctx, changeEvent.path)
         }
       }
     },

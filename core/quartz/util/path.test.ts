@@ -361,3 +361,30 @@ describe("resolveRelative", () => {
     assert.strictEqual(path.resolveRelative("abc/def" as FullSlug, "ghi/" as SimpleSlug), "../ghi/")
   })
 })
+
+describe("rebaseSrcset", () => {
+  const rebase = (srcset: string) =>
+    path.rebaseSrcset(srcset, new URL("https://test.example.com/wiki/01-Notes/A"))
+
+  test("moves the relative URLs only", () => {
+    assert.strictEqual(
+      rebase("../a%2C-b.webp.480.webp 480w, https://example.com/../d.webp 2x, /e.webp 3x"),
+      "/wiki/a%2C-b.webp.480.webp 480w, https://example.com/../d.webp 2x, /e.webp 3x",
+    )
+  })
+
+  test("reads every way to separate the candidates", () => {
+    assert.strictEqual(
+      rebase("./a.webp, ./b.webp 2x"),
+      "/wiki/01-Notes/a.webp, /wiki/01-Notes/b.webp 2x",
+    )
+    assert.strictEqual(
+      rebase("./a.webp 1x,./b.webp 2x"),
+      "/wiki/01-Notes/a.webp 1x,/wiki/01-Notes/b.webp 2x",
+    )
+    assert.strictEqual(
+      rebase("\n  ../a.webp 1x,\n  ../b,c.webp 2x "),
+      "\n  /wiki/a.webp 1x,\n  /wiki/b,c.webp 2x ",
+    )
+  })
+})

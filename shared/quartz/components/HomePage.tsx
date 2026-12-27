@@ -3,17 +3,22 @@ import style from "./styles/theme.scss"
 import { Card } from "./rpg/Card"
 import {
   coverImage,
+  coverOnPage,
   excerpt,
   heroTagline,
-  imageHref,
   isSessionPage,
   pageTitle,
   sectionNoun,
   sessionInfo,
 } from "./rpg/data"
 import { FullSlug, resolveRelative } from "../util/path"
+import { Box, imgAttrs } from "../util/images"
 import { layout, plural, t } from "../util/site"
 import { QuartzPluginData } from "../plugins/vfile"
+
+// WHY: theme.scss sizes these pictures (`.rpg-hero`, `.rpg-latest-media`)
+const HERO_BOX: Box = { px: 1170, phone: { upTo: 800, vw: 92 } }
+const LATEST_BOX: Box = { px: 700, phone: { upTo: 800, vw: 92 } }
 
 export interface HomePageOptions {
   sections: string[]
@@ -45,7 +50,7 @@ export default ((opts?: Partial<HomePageOptions>) => {
     const href = (target: string) => resolveRelative(slug, target as FullSlug)
     const img = (file: QuartzPluginData | undefined) => {
       const cover = coverImage(file)
-      return cover ? imageHref(slug, cover) : undefined
+      return cover ? coverOnPage(ctx, slug, cover) : undefined
     }
     const count = (folder: string) => allFiles.filter((f) => isPage(f, folder + "/")).length
 
@@ -66,11 +71,14 @@ export default ((opts?: Partial<HomePageOptions>) => {
       .sort((a, b) => pageTitle(a).localeCompare(pageTitle(b), cfg.locale))
 
     const banner = img(fileData)
+    const latestImage = img(latest?.file)
 
     return (
       <div class="rpg-home">
         <header class="rpg-hero">
-          {banner && <img class="rpg-hero-art" src={banner} alt="" />}
+          {banner && (
+            <img class="rpg-hero-art" {...imgAttrs(banner, HERO_BOX)} alt="" fetchpriority="high" />
+          )}
           <div class="rpg-hero-text">
             <h1 class="rpg-metal">{cfg.pageTitle}</h1>
             <p class="rpg-hero-stats">
@@ -97,7 +105,7 @@ export default ((opts?: Partial<HomePageOptions>) => {
             <h2 class="rpg-label">{t("latest_session")}</h2>
             <a class="rpg-latest" href={href(latest.file.slug!)}>
               <div class="rpg-latest-media">
-                {img(latest.file) && <img src={img(latest.file)} alt="" />}
+                {latestImage && <img {...imgAttrs(latestImage, LATEST_BOX)} alt="" />}
               </div>
               <div class="rpg-latest-text">
                 <span class="rpg-kicker">
@@ -143,7 +151,7 @@ export default ((opts?: Partial<HomePageOptions>) => {
                 <Card
                   href={href(file.slug!)}
                   title={text?.title || pageTitle(file)}
-                  image={cover ? imageHref(slug, cover) : img(file)}
+                  image={cover ? coverOnPage(ctx, slug, cover) : img(file)}
                   kicker={n > 0 ? `${n} ${plural(n, sectionNoun(section))}` : undefined}
                   meta={text?.description || (file.frontmatter?.description as string | undefined)}
                   class="rpg-card-square"
