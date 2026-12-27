@@ -560,6 +560,11 @@ img {
   content-visibility: auto;
 }
 
+// WHY: util/images.ts sets width and height to reserve the space; a theme's own rule still wins
+:where(img[data-natural-size]) {
+  height: auto;
+}
+
 p > img + em {
   display: block;
   transform: translateY(-1rem);

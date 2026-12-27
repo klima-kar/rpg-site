@@ -21,8 +21,9 @@ export interface PageImage {
 }
 
 const RASTER = /\.(webp|png|jpe?g)$/i
-const COPY_WIDTHS = [480, 800]
-const MIN_SHRINK = 1.1
+// WHY: base.scss and variables.scss make a note's column at most 850px wide
+const COPY_WIDTHS = [480, 850]
+const MIN_SHRINK = 1.05
 // WHY: sharp and fs share libuv's 4 threads; one stays free for the pages written meanwhile
 const ENCODERS = 3
 
@@ -48,9 +49,12 @@ export async function readImages(
       .map(async (file) => {
         const slug = slugifyFilePath(file)
         images.delete(slug)
+        const source = path.join(contentDir, file)
         try {
-          const { autoOrient, pages = 1 } = await sharp(path.join(contentDir, file)).metadata()
-          if (pages === 1) images.set(slug, autoOrient)
+          const { autoOrient, format, pages = 1 } = await sharp(source).metadata()
+          // WHY: sharp reads an animated png as a still one; only its acTL chunk tells
+          const moves = format === "png" && (await fs.promises.readFile(source)).includes("acTL")
+          if (pages === 1 && !moves) images.set(slug, autoOrient)
         } catch {}
       }),
   )
@@ -118,7 +122,7 @@ const encodeCandidate = (src: string) =>
 function srcsetOf(src: string, image: ImageSize): string | undefined {
   const widths = copyWidths(image)
   if (widths.length === 0) return undefined
-  const url = encodeCandidate(src)
+  const url = encodeCandidate(src.replace(/[?#].*/, ""))
   return [
     ...widths.map((width) => `${copyPath(url, width)} ${width}w`),
     `${url} ${image.width}w`,
@@ -136,7 +140,7 @@ export interface Box {
 }
 
 // WHY: browsers take the first copy that is at least as wide as asked, so a phone that asks for a
-// little more than 800 device pixels (414 px wide at 2x, 440 px at 3x) would load the original
+// little more than the larger copy (414 px wide at 2x, 440 px at 3x) would load the original
 const PHONE_MAX_VW = 96
 const DENSE_PHONE = "(max-width: 450px) and (min-resolution: 2.5dppx)"
 const DENSE_PHONE_MAX_VW = 60
@@ -163,7 +167,8 @@ export function imgAttrs({ src, srcset, size }: PageImage, box: Box) {
   return size ? { src, srcset, sizes: sizesOf(box, size) } : { src }
 }
 
-const NOTE_COLUMN: Box = { px: 800, phone: { upTo: 800, vw: 92 } }
+const NOTE_COLUMN: Box = { px: 850, phone: { upTo: 800, vw: 92 } }
+const WIDE_COLUMN: Box = { ...NOTE_COLUMN, px: 1170 }
 
 const isUnset = (value: unknown) => value === undefined || value === "auto"
 
@@ -171,7 +176,14 @@ const isUnset = (value: unknown) => value === undefined || value === "auto"
  * The images of a note's body: the first one loads at once, the others when scrolled to, each in the
  * smallest copy that fills the column. An image whose size the author set keeps its attributes.
  */
-export function prepareBodyImages(tree: Root, images: Images | undefined, page: FullSlug): void {
+export function prepareBodyImages(
+  tree: Root,
+  images: Images | undefined,
+  page: FullSlug,
+  isCatalog = false,
+): void {
+  // WHY: the theme's custom.scss gives these pages no right column
+  const column = isCatalog || page.endsWith("/index") ? WIDE_COLUMN : NOTE_COLUMN
   // WHY: the home page hides its note and shows the note's image in the hero
   let first = page !== "index"
   visit(tree, "element", ({ tagName, properties }) => {
@@ -191,11 +203,11 @@ export function prepareBodyImages(tree: Root, images: Images | undefined, page: 
       if (!isUnset(properties.width) || !isUnset(properties.height) || properties.style) return
       properties.width = image.width
       properties.height = image.height
-      properties.style = "height:auto"
+      properties["data-natural-size"] = ""
     }
     const srcset = srcsetOf(properties.src, image)
     if (!srcset) return
     properties.srcSet = srcset
-    properties.sizes ??= sizesOf(NOTE_COLUMN, image)
+    properties.sizes ??= sizesOf(column, image)
   })
 }

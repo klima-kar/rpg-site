@@ -113,8 +113,9 @@ const _rebaseHtmlElement = (el: Element, attr: string, newBase: string | URL) =>
 /** The relative URLs of a srcset (`url 480w, url 800w`) as paths from the site root. */
 export function rebaseSrcset(srcset: string, newBase: string | URL): string {
   return srcset.replace(
-    /(^|,\s+)(\.{1,2}\/\S+)/g,
-    (_, separator: string, url: string) => separator + new URL(url, newBase).pathname,
+    /([\s,]*)(\S*[^\s,])([^,]*)/g,
+    (_, separator: string, url: string, descriptor: string) =>
+      separator + (/^\.\.?\//.test(url) ? new URL(url, newBase).pathname : url) + descriptor,
   )
 }
 

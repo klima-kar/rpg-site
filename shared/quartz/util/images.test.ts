@@ -3,6 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import test, { describe } from "node:test"
+import { crc32 } from "node:zlib"
 import { Element, Properties, Root } from "hast"
 import sharp from "sharp"
 import { BuildCtx } from "./ctx"
@@ -30,12 +31,20 @@ describe("pageImage", () => {
   test("names the copies that are clearly smaller than the image, then the image", () => {
     assert.strictEqual(
       pageImage(images, PAGE, "../assets/big.webp").srcset,
-      "../assets/big.webp.480.webp 480w, ../assets/big.webp.800.webp 800w, ../assets/big.webp 1600w",
+      "../assets/big.webp.480.webp 480w, ../assets/big.webp.850.webp 850w, ../assets/big.webp 1600w",
     )
     assert.strictEqual(
       pageImage(images, PAGE, "../assets/medium.webp").srcset,
       "../assets/medium.webp.480.webp 480w, ../assets/medium.webp 800w",
     )
+  })
+
+  test("names the copies of an image with a fragment or a query", () => {
+    const { srcset } = pageImage(images, PAGE, "../assets/big.webp")
+    for (const src of ["../assets/big.webp#center", "../assets/big.webp?v=1#center"]) {
+      assert.deepStrictEqual(pageImage(images, PAGE, src).srcset, srcset)
+      assert.strictEqual(pageImage(images, PAGE, src).src, src)
+    }
   })
 
   test("leaves small, unknown and external images alone", () => {
@@ -92,8 +101,20 @@ describe("prepareBodyImages", () => {
       { src: "../assets/big.webp", width: "auto", height: "auto" },
       { src: "../assets/big.webp", width: "300", height: "auto" },
     )
-    assert.deepStrictEqual([auto.width, auto.height, auto.style], [1600, 900, "height:auto"])
-    assert.deepStrictEqual([sized.width, sized.height, sized.style], ["300", "auto", undefined])
+    assert.deepStrictEqual([auto.width, auto.height, auto["data-natural-size"]], [1600, 900, ""])
+    assert.deepStrictEqual(sized, {
+      src: "../assets/big.webp",
+      width: "300",
+      height: "auto",
+      loading: "lazy",
+      decoding: "async",
+    })
+  })
+
+  test("asks for a wider image where the note has no right column", () => {
+    const image = { src: "../assets/big.webp" }
+    assert.match(String(prepare(PAGE, { ...image })[0].sizes), / 850px$/)
+    assert.match(String(prepare("01-Notes/index" as FullSlug, { ...image })[0].sizes), / 1170px$/)
   })
 })
 
@@ -113,6 +134,7 @@ test("copies are written for still images only and follow a changed image", asyn
     "moving.webp",
     "broken.webp",
     "cut.jpg",
+    "moving.png",
   ] as FilePath[]
   await picture(1000, 500).toFile(path.join(directory, files[0]))
   await picture(900, 600).withMetadata({ orientation: 6 }).toFile(path.join(directory, files[1]))
@@ -125,6 +147,21 @@ test("copies are written for still images only and follow a changed image", asyn
   const whole = await picture(1000, 500).jpeg().toBuffer()
   fs.writeFileSync(path.join(directory, files[5]), whole.subarray(0, whole.length / 2))
 
+  const still = await picture(1000, 500).png().toBuffer()
+  const signatureAndHeader = 33
+  const animation = Buffer.concat([Buffer.from([0, 0, 0, 8]), Buffer.from("acTL"), Buffer.alloc(8)])
+  const checksum = Buffer.alloc(4)
+  checksum.writeUInt32BE(crc32(animation.subarray(4)))
+  fs.writeFileSync(
+    path.join(directory, files[6]),
+    Buffer.concat([
+      still.subarray(0, signatureAndHeader),
+      animation,
+      checksum,
+      still.subarray(signatureAndHeader),
+    ]),
+  )
+
   const ctx = {
     argv: { directory, output },
     images: await readImages(directory, files),
@@ -136,22 +173,22 @@ test("copies are written for still images only and follow a changed image", asyn
   const width = async (name: string) => (await sharp(path.join(output, name)).metadata()).width
   assert.deepStrictEqual(written().sort(), [
     "cut.jpg.480.webp",
-    "cut.jpg.800.webp",
+    "cut.jpg.850.webp",
     "my-pictures/a-b.png.480.webp",
-    "my-pictures/a-b.png.800.webp",
+    "my-pictures/a-b.png.850.webp",
     "turned.jpg.480.webp",
   ])
-  assert.strictEqual(await width("my-pictures/a-b.png.800.webp"), 800)
+  assert.strictEqual(await width("my-pictures/a-b.png.850.webp"), 850)
   assert(
     fs
-      .readFileSync(path.join(output, "cut.jpg.800.webp"))
+      .readFileSync(path.join(output, "cut.jpg.850.webp"))
       .equals(whole.subarray(0, whole.length / 2)),
   )
 
   await picture(300, 300).toFile(path.join(directory, "new.png"))
   fs.renameSync(path.join(directory, "new.png"), path.join(directory, files[0]))
   await rewriteCopies(ctx, files[0])
-  assert.strictEqual(await width("my-pictures/a-b.png.800.webp"), 300)
+  assert.strictEqual(await width("my-pictures/a-b.png.850.webp"), 300)
   await deleteCopies(ctx, files[0])
   assert(!written().some((name) => name.startsWith("my-pictures")))
 })

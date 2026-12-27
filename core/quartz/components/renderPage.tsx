@@ -225,7 +225,8 @@ export function renderPage(
   const root = clone(componentData.tree) as Root
   const visited = new Set<FullSlug>([slug])
   renderTranscludes(root, cfg, slug, componentData, visited)
-  prepareBodyImages(root, componentData.ctx.images, slug)
+  const isCatalog = componentData.fileData.frontmatter?.catalog === true
+  prepareBodyImages(root, componentData.ctx.images, slug, isCatalog)
 
   // set componentData.tree to the edited html that has transclusions rendered
   componentData.tree = root
