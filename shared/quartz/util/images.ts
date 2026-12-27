@@ -24,6 +24,7 @@ const RASTER = /\.(webp|png|jpe?g)$/i
 // WHY: base.scss and variables.scss make a note's column at most 850px wide
 const COPY_WIDTHS = [480, 850]
 const MIN_SHRINK = 1.05
+const MAX_NAME_BYTES = 255
 // WHY: sharp and fs share libuv's 4 threads; one stays free for the pages written meanwhile
 const ENCODERS = 3
 
@@ -37,7 +38,10 @@ sharp.cache(false)
 
 const copyPath = (image: string, width: number) => `${image}.${width}.webp`
 
-/** Adds the sizes of `files` to `images`, without the animated, unreadable and deleted ones. */
+const canNameCopies = (slug: string) =>
+  Buffer.byteLength(copyPath(path.basename(slug), Math.max(...COPY_WIDTHS))) <= MAX_NAME_BYTES
+
+/** Adds the sizes of `files` to `images`, leaving out the images that get no smaller copies. */
 export async function readImages(
   contentDir: string,
   files: FilePath[],
@@ -50,12 +54,15 @@ export async function readImages(
         const slug = slugifyFilePath(file)
         images.delete(slug)
         const source = path.join(contentDir, file)
+        if (!canNameCopies(slug)) return
         try {
           const { autoOrient, format, pages = 1 } = await sharp(source).metadata()
           // WHY: sharp reads an animated png as a still one; only its acTL chunk tells
           const moves = format === "png" && (await fs.promises.readFile(source)).includes("acTL")
           if (pages === 1 && !moves) images.set(slug, autoOrient)
-        } catch {}
+        } catch (error) {
+          if (fs.existsSync(source)) console.warn(`No smaller copies of ${file}: ${error}`)
+        }
       }),
   )
   return images
@@ -67,9 +74,10 @@ async function writeCopy(source: string, dest: string, width: number): Promise<v
     await sharp(source)
       .autoOrient()
       .resize({ width, withoutEnlargement: true })
-      .webp({ quality: 75 })
+      .webp({ quality: 70 })
       .toFile(dest)
-  } catch {
+  } catch (error) {
+    console.warn(`Cannot resize ${source}, using the original: ${error}`)
     // WHY: pages already name this copy, and a browser does not fall back from srcset to src
     await fs.promises.copyFile(source, dest)
   }
@@ -96,10 +104,12 @@ export async function writeCopies(
 
 /** After a change in watch mode: pages not rendered again may still name any copy of the image. */
 export async function rewriteCopies(ctx: BuildCtx, file: FilePath): Promise<void> {
-  if (RASTER.test(file)) await writeCopies(ctx, [file], () => COPY_WIDTHS)
+  if (!RASTER.test(file) || !canNameCopies(slugifyFilePath(file))) return
+  await writeCopies(ctx, [file], () => COPY_WIDTHS)
 }
 
 export async function deleteCopies({ argv }: BuildCtx, file: FilePath): Promise<void> {
+  if (!canNameCopies(slugifyFilePath(file))) return
   for (const width of COPY_WIDTHS) {
     const copy = path.join(argv.output, copyPath(slugifyFilePath(file), width))
     await fs.promises.rm(copy, { force: true })

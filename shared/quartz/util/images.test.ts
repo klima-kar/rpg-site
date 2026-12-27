@@ -127,6 +127,7 @@ test("copies are written for still images only and follow a changed image", asyn
 
   const picture = (width: number, height: number, background = "#a40") =>
     sharp({ create: { width, height, channels: 3, background } })
+  const longName = `${"ż".repeat(122)}.webp`
   const files = [
     "my pictures/a b.png",
     "turned.jpg",
@@ -135,6 +136,7 @@ test("copies are written for still images only and follow a changed image", asyn
     "broken.webp",
     "cut.jpg",
     "moving.png",
+    longName,
   ] as FilePath[]
   await picture(1000, 500).toFile(path.join(directory, files[0]))
   await picture(900, 600).withMetadata({ orientation: 6 }).toFile(path.join(directory, files[1]))
@@ -162,11 +164,19 @@ test("copies are written for still images only and follow a changed image", asyn
     ]),
   )
 
+  await picture(1000, 500).toFile(path.join(directory, longName))
+
+  const warn = t.mock.method(console, "warn", () => {})
   const ctx = {
     argv: { directory, output },
     images: await readImages(directory, files),
   } as unknown as BuildCtx
   await writeCopies(ctx, files)
+  const warnings = warn.mock.calls.map((call) => String(call.arguments[0])).sort()
+  assert.strictEqual(warnings.length, 3)
+  assert.match(warnings[0], /^Cannot resize .*cut\.jpg, using the original/)
+  assert.match(warnings[1], /^Cannot resize .*cut\.jpg, using the original/)
+  assert.match(warnings[2], /^No smaller copies of broken\.webp/)
 
   const written = () =>
     (fs.readdirSync(output, { recursive: true }) as string[]).filter((name) => /\.\w+$/.test(name))
@@ -190,5 +200,7 @@ test("copies are written for still images only and follow a changed image", asyn
   await rewriteCopies(ctx, files[0])
   assert.strictEqual(await width("my-pictures/a-b.png.850.webp"), 300)
   await deleteCopies(ctx, files[0])
+  await rewriteCopies(ctx, longName as FilePath)
+  await deleteCopies(ctx, longName as FilePath)
   assert(!written().some((name) => name.startsWith("my-pictures")))
 })
