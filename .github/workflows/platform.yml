@@ -141,6 +141,8 @@ jobs:
           repository: ${{ matrix.wiki.repository }}
           ref: ${{ matrix.wiki.ref }}
           fetch-depth: 0
+          # WHY: dates need only commits and trees; libgit2 cannot fetch a missing blob, so a build step must never read an old one
+          filter: blob:none
           path: wiki
           persist-credentials: false
 
@@ -149,21 +151,39 @@ jobs:
         with:
           node-version: 22
 
-      - name: Build the wiki with the base branch
-        id: base
+      - name: Build the wiki with the base branch and with this pull request
+        id: build
         if: steps.changes.outputs.build == 'true'
         run: |
           set -euo pipefail
-          if [[ ! -x base/build.sh ]]; then
+          base_pid=""
+          if [[ -x base/build.sh ]]; then
+            base/build.sh wiki --tree "$RUNNER_TEMP/tree-base" --out "$RUNNER_TEMP/before" --ignore-site-code --no-check \
+              >"$RUNNER_TEMP/base.log" 2>&1 &
+            base_pid=$!
+          else
             echo "::notice title=$WIKI_NAME::the base branch has no build.sh - nothing to compare with"
-            exit 0
           fi
-          base/build.sh wiki --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/before" --ignore-site-code
-          echo "built=true" >>"$GITHUB_OUTPUT"
 
-      - name: Build the wiki with this pull request
-        if: steps.changes.outputs.build == 'true'
-        run: pr/build.sh wiki --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/after" --ignore-site-code
+          pr_status=0 base_status=0
+          echo "::group::Build with this pull request"
+          pr/build.sh wiki --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/after" --ignore-site-code || pr_status=$?
+          echo "::endgroup::"
+          if [[ -n $base_pid ]]; then
+            wait "$base_pid" || base_status=$?
+            echo "::group::Build with the base branch"
+            cat "$RUNNER_TEMP/base.log"
+            echo "::endgroup::"
+          fi
+
+          if ((pr_status)); then
+            echo "::error title=$WIKI_NAME::the build with this pull request failed (exit $pr_status), see its log group"
+          fi
+          if ((base_status)); then
+            echo "::error title=$WIKI_NAME::the build with the base branch failed (exit $base_status), see its log group"
+          fi
+          ((!pr_status && !base_status)) || exit 1
+          [[ -z $base_pid ]] || echo "compare=true" >>"$GITHUB_OUTPUT"
 
       - name: Extra files
         if: steps.changes.outputs.build == 'true'
@@ -183,7 +203,7 @@ jobs:
           done
 
       - name: Compare the builds
-        if: steps.base.outputs.built == 'true'
+        if: steps.build.outputs.compare == 'true'
         run: |
           set -euo pipefail
           status=0
