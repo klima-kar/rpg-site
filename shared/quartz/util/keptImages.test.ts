@@ -36,7 +36,8 @@ test("a damaged or unreadable image is encoded again and replaced", async () => 
   const [name] = fs.readdirSync(STORE)
   const file = path.join(STORE, name)
   const whole = fs.readFileSync(file)
-  const damage = [whole.subarray(0, -1), whole.subarray(0, 10), "", Buffer.from(whole).fill(0, -3)]
+  const wrongEnd = Buffer.concat([whole.subarray(0, -1), Buffer.from("?")])
+  const damage = [whole.subarray(0, -1), whole.subarray(0, 10), "", wrongEnd]
   for (const [i, entry] of damage.entries()) {
     fs.writeFileSync(file, entry)
     assert.strictEqual(await image("a"), `image ${i + 2}`)
