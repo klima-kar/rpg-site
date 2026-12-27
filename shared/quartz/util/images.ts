@@ -4,6 +4,7 @@ import { Root } from "hast"
 import sharp from "sharp"
 import { visit } from "unist-util-visit"
 import { BuildCtx } from "./ctx"
+import { digest, keptImage } from "./keptImages"
 import { FilePath, FullSlug, isAbsoluteURL, slugifyFilePath } from "./path"
 
 interface ImageSize {
@@ -68,18 +69,23 @@ export async function readImages(
   return images
 }
 
-async function writeCopy(source: string, dest: string, width: number): Promise<void> {
+async function writeCopiesOf(source: string, dest: string, widths: number[]): Promise<void> {
+  const original = await fs.promises.readFile(source)
+  const originalDigest = digest(original)
   await fs.promises.mkdir(path.dirname(dest), { recursive: true })
-  try {
-    await sharp(source)
-      .autoOrient()
-      .resize({ width, withoutEnlargement: true })
-      .webp({ quality: 70 })
-      .toFile(dest)
-  } catch (error) {
-    console.warn(`Cannot resize ${source}, using the original: ${error}`)
-    // WHY: pages already name this copy, and a browser does not fall back from srcset to src
-    await fs.promises.copyFile(source, dest)
+  for (const width of widths) {
+    const copy = await keptImage([originalDigest, width], () =>
+      sharp(original)
+        .autoOrient()
+        .resize({ width, withoutEnlargement: true })
+        .webp({ quality: 70 })
+        .toBuffer(),
+    ).catch((error) => {
+      console.warn(`Cannot resize ${source}, using the original: ${error}`)
+      // WHY: pages already name this copy, and a browser does not fall back from srcset to src
+      return original
+    })
+    await fs.promises.writeFile(copyPath(dest, width), copy)
   }
 }
 
@@ -91,12 +97,13 @@ export async function writeCopies(
 ): Promise<void> {
   const jobs = files.flatMap((file) => {
     const slug = slugifyFilePath(file)
-    return widthsOf(slug).map((width) => ({ file, dest: copyPath(slug, width), width }))
+    const widths = widthsOf(slug)
+    return widths.length > 0 ? [{ file, slug, widths }] : []
   })
   const encoder = async () => {
     for (let job = jobs.pop(); job; job = jobs.pop()) {
       const source = path.join(argv.directory, job.file)
-      await writeCopy(source, path.join(argv.output, job.dest), job.width)
+      await writeCopiesOf(source, path.join(argv.output, job.slug), job.widths)
     }
   }
   await Promise.all(Array.from({ length: ENCODERS }, encoder))

@@ -242,6 +242,31 @@ for page in sys.argv[2:]:
             sys.exit(f"{page}: {path} was not built")
 EOF
 
+echo "== a rebuild encodes only the images that changed, makes the same files and forgets the images it no longer needs"
+kept=$tree/node_modules/.rpg-site-images
+kept_images() { find "$kept" -type f -printf '%f %i\n' | LC_ALL=C sort; }
+expect_encoded() {
+    local want=$1 out=$2 got
+    kept_images >"$tmp/kept-before"
+    "$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$out" >/dev/null
+    kept_images >"$tmp/kept-after"
+    got="$(comm -13 "$tmp/kept-before" "$tmp/kept-after" | wc -l) new, $(comm -23 "$tmp/kept-before" "$tmp/kept-after" | wc -l) dropped"
+    [[ $got == "$want" ]] || fail "kept images after building $out: $got, expected $want"
+}
+expect_encoded '0 new, 0 dropped' "$tmp/image-again"
+python3 "$ROOT/compare-builds.py" "$tmp/image" "$tmp/image-again" || fail "a rebuild made other files"
+sed -i 's/^title: .*/title: Quiet Harbor/' "$tmp/image-wiki/content/03-Locations/Harbor.md"
+expect_encoded '1 new, 1 dropped' "$tmp/image-title"
+(cd "$tree" && node -e '
+require("sharp")({ create: { width: 1000, height: 600, channels: 3, background: "#04a" } }).toFile(process.argv[1])
+' "$picture")
+expect_encoded '2 new, 2 dropped' "$tmp/image-picture"
+rm -rf "$kept"
+touch "$kept"
+"$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$tmp/image-unkept" >/dev/null 2>&1 || fail "no build without a place to keep images"
+rm "$kept"
+python3 "$ROOT/compare-builds.py" "$tmp/image-picture" "$tmp/image-unkept" || fail "a build that cannot keep images made other files"
+
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"
 echo 'export {}' >"$wiki/quartz/util/path.ts"
