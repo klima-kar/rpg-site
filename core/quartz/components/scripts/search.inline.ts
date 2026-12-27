@@ -12,7 +12,6 @@ interface Item {
 
 // Can be expanded with things like "term" in the future
 type SearchType = "basic" | "tags"
-let searchType: SearchType = "basic"
 let currentSearchTerm: string = ""
 const encoder = (str: string): string[] => {
   const tokens: string[] = []
@@ -228,12 +227,10 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
       removeAllChildren(preview)
     }
     searchLayout.classList.remove("display-results")
-    searchType = "basic" // reset search type after closing
     searchButton.focus()
   }
 
-  function showSearch(searchTypeNew: SearchType) {
-    searchType = searchTypeNew
+  function showSearch() {
     if (sidebar) sidebar.style.zIndex = "1"
     container.classList.add("active")
     searchBar.focus()
@@ -248,15 +245,21 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
   async function loadTextAndRefresh() {
     if (textLoaded || waitingForText) return
     waitingForText = true
-    const showFirstTextResults = setInterval(() => {
-      if (onThisPage && searchBar.value !== "" && results.childElementCount === 0) void search()
-    }, firstTextResultsMs)
+    const showFirstTextResults = setInterval(refreshIfEmpty, firstTextResultsMs)
     await loadText().catch(console.error)
     clearInterval(showFirstTextResults)
     waitingForText = false
     if (!onThisPage) return
     showStatus(textLoaded ? "loaded" : "failed")
-    if (textLoaded && searchBar.value !== "") await search(true)
+    textLoaded ? refresh() : refreshIfEmpty()
+  }
+
+  function refresh() {
+    if (onThisPage && searchLayout.classList.contains("display-results")) void search()
+  }
+
+  function refreshIfEmpty() {
+    if (results.childElementCount === 0) refresh()
   }
 
   let currentHover: HTMLInputElement | null = null
@@ -264,13 +267,13 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     if (e.key === "k" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
       e.preventDefault()
       const searchBarOpen = container.classList.contains("active")
-      searchBarOpen ? hideSearch() : showSearch("basic")
+      searchBarOpen ? hideSearch() : showSearch()
       return
     } else if (e.shiftKey && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       // Hotkey to open tag search
       e.preventDefault()
       const searchBarOpen = container.classList.contains("active")
-      searchBarOpen ? hideSearch() : showSearch("tags")
+      searchBarOpen ? hideSearch() : showSearch()
 
       // add "#" prefix for tag search
       searchBar.value = "#"
@@ -326,16 +329,21 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     }
   }
 
-  const formatForDisplay = (data: ContentIndex, term: string, slug: FullSlug) => {
+  const formatForDisplay = (
+    data: ContentIndex,
+    searchType: SearchType,
+    term: string,
+    slug: FullSlug,
+  ) => {
     return {
       slug,
       title: searchType === "tags" ? data[slug].title : highlight(term, data[slug].title ?? ""),
       content: highlight(term, texts.get(slug) ?? "", true),
-      tags: highlightTags(term.substring(1), data[slug].tags),
+      tags: highlightTags(searchType, term.substring(1), data[slug].tags),
     }
   }
 
-  function highlightTags(term: string, tags: string[]) {
+  function highlightTags(searchType: SearchType, term: string, tags: string[]) {
     if (!tags || searchType !== "tags") {
       return []
     }
@@ -390,12 +398,11 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     return itemTile
   }
 
-  async function displayResults(finalResults: Item[], keepSelection: boolean) {
-    const selectedSlug = keepSelection ? currentHover?.id : undefined
-    const resultHadFocus = results.contains(document.activeElement)
+  async function displayResults(finalResults: Item[], moreToCome: boolean) {
+    const focusedSlug = results.contains(document.activeElement) && document.activeElement?.id
     removeAllChildren(results)
     currentHover = null
-    if (finalResults.length === 0 && textLoaded) {
+    if (finalResults.length === 0 && !moreToCome) {
       results.innerHTML = `<a class="result-card no-match">
           <h3>No results.</h3>
           <p>Try another search term?</p>
@@ -409,10 +416,10 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
       if (preview) removeAllChildren(preview)
     } else {
       // focus on first result, then also dispatch preview immediately
-      const selected = [...results.children].find((card) => card.id === selectedSlug)
+      const selected = [...results.children].find((card) => card.id === focusedSlug)
       currentHover = (selected ?? results.firstElementChild) as HTMLInputElement
       currentHover.classList.add("focus")
-      if (resultHadFocus) currentHover.focus()
+      if (focusedSlug) currentHover.focus()
       if (!selected) await displayPreview(currentHover)
     }
   }
@@ -461,25 +468,27 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     void search()
   }
 
-  async function search(keepSelection = false) {
+  let lastSearch = 0
+  let lastShown = 0
+  async function search() {
+    const searchNumber = ++lastSearch
     const typed = searchBar.value
     searchLayout.classList.toggle("display-results", typed !== "")
-    searchType = typed.startsWith("#") ? "tags" : "basic"
-    currentSearchTerm = searchType === "tags" ? typed.substring(1).trim() : typed
+    let searchType: SearchType = typed.startsWith("#") ? "tags" : "basic"
+    let query = searchType === "tags" ? typed.substring(1).trim() : typed
 
     let options: { limit: number; tag?: Record<string, string> } = { limit: numSearchResults }
-    const separatorIndex = currentSearchTerm.indexOf(" ")
+    const separatorIndex = query.indexOf(" ")
     if (searchType === "tags" && separatorIndex !== -1) {
       // search by title and content index and then filter by tag (implemented in flexsearch)
-      const tag = currentSearchTerm.substring(0, separatorIndex)
+      const tag = query.substring(0, separatorIndex)
       // return at least 10000 documents, so it is enough to filter them by tag (implemented in flexsearch)
       options = { limit: Math.max(numSearchResults, 10000), tag: { tags: tag } }
       // set search type to basic and remove tag from term for proper highlightning and scroll
       searchType = "basic"
-      currentSearchTerm = currentSearchTerm.substring(separatorIndex + 1).trim()
+      query = query.substring(separatorIndex + 1).trim()
     }
 
-    const query = currentSearchTerm
     const data = await loadTitles()
     const found: DefaultDocumentSearchResults<Item>[] = await Promise.all(
       searchType === "tags"
@@ -489,21 +498,24 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
             textIndex.searchAsync({ query, index: ["content"], ...options }),
           ],
     )
-    if (!onThisPage || searchBar.value !== typed) return
+    if (!onThisPage || searchBar.value !== typed || searchNumber < lastShown) return
+    lastShown = searchNumber
+    currentSearchTerm = query
 
     // order titles ahead of content
     const slugs = found
       .flat()
       .flatMap(({ result }) => result.slice(0, numSearchResults) as unknown as FullSlug[])
-    const finalResults = [...new Set(slugs)].map((slug) => formatForDisplay(data, query, slug))
-    await displayResults(finalResults, keepSelection)
+    const finalResults = [...new Set(slugs)].map((slug) =>
+      formatForDisplay(data, searchType, query, slug),
+    )
+    await displayResults(finalResults, searchType === "basic" && waitingForText)
   }
 
-  const onSearchButton = () => showSearch("basic")
   document.addEventListener("keydown", shortcutHandler)
   window.addCleanup(() => document.removeEventListener("keydown", shortcutHandler))
-  searchButton.addEventListener("click", onSearchButton)
-  window.addCleanup(() => searchButton.removeEventListener("click", onSearchButton))
+  searchButton.addEventListener("click", showSearch)
+  window.addCleanup(() => searchButton.removeEventListener("click", showSearch))
   searchBar.addEventListener("input", onType)
   window.addCleanup(() => searchBar.removeEventListener("input", onType))
 
@@ -534,18 +546,21 @@ function loadTitles(): Promise<ContentIndex> {
 let textLoaded = false
 let textLoad: Promise<void> | undefined
 function loadText(): Promise<void> {
-  textLoad ??= fetchText()
-    .then(() => {
-      textLoaded = true
-    })
-    .finally(() => {
-      textLoad = undefined
-    })
+  if (!textLoad) {
+    const abort = new AbortController()
+    textLoad = fetchText(abort)
+      .then(() => {
+        textLoaded = true
+      })
+      .finally(() => {
+        abort.abort()
+        textLoad = undefined
+      })
+  }
   return textLoad
 }
 
-async function fetchText() {
-  const abort = new AbortController()
+async function fetchText(abort: AbortController) {
   const abortWhenStalled = async <T>(step: Promise<T>): Promise<T> => {
     const timer = setTimeout(() => abort.abort(), textStallMs)
     return step.finally(() => clearTimeout(timer))
@@ -556,15 +571,16 @@ async function fetchText() {
   if (!response.ok || !response.body) throw new Error(`${url}: ${response.status}`)
   const data = await loadTitles()
 
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
   let unfinishedLine = ""
   while (true) {
     const { done, value } = await abortWhenStalled(reader.read())
     if (done) break
-    const lines = (unfinishedLine + value).split("\n")
+    const lines = (unfinishedLine + decoder.decode(value, { stream: true })).split("\n")
     unfinishedLine = lines.pop()!
     for (const line of lines) {
-      if (line === "[") continue
+      if (line === "[" || line === "") continue
       const [slug, content] = JSON.parse(line.replace(/,$/, "")) as [FullSlug, string]
       if (!data[slug] || texts.has(slug)) continue
       await addInSlices(textIndex, { slug, title: "", tags: data[slug].tags, content })
