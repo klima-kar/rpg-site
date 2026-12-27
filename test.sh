@@ -30,6 +30,8 @@ for page in index.html "01-Sessions/Session-1---The-Road.html" 02-People/Party/A
     static/contentIndex.json static/searchText.json sitemap.xml; do
     [[ -s $tmp/public/$page ]] || fail "$page was not built"
 done
+grep -qF '&amp;display=swap" media="print"' "$tmp/public/index.html" ||
+    fail "index.html: Google Fonts' stylesheet blocks the first paint"
 grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site title"
 grep -q 'class="rpg-card-title">Ana<' "$tmp/public/index.html" || fail "index.html: the home page lists no party card for Ana"
 grep -q 'href="../02-People/Party/Ana"' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "wikilink to Ana not resolved"
