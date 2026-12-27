@@ -109,12 +109,24 @@ const _rebaseHtmlElement = (el: Element, attr: string, newBase: string | URL) =>
   const rebased = new URL(el.getAttribute(attr)!, newBase)
   el.setAttribute(attr, rebased.pathname + rebased.hash)
 }
+
+/** The relative URLs of a srcset (`url 480w, url 800w`) as paths from the site root. */
+export function rebaseSrcset(srcset: string, newBase: string | URL): string {
+  return srcset.replace(
+    /(^|,\s+)(\.{1,2}\/\S+)/g,
+    (_, separator: string, url: string) => separator + new URL(url, newBase).pathname,
+  )
+}
+
 export function normalizeRelativeURLs(el: Element | Document, destination: string | URL) {
   el.querySelectorAll('[href=""], [href^="./"], [href^="../"]').forEach((item) =>
     _rebaseHtmlElement(item, "href", destination),
   )
   el.querySelectorAll('[src=""], [src^="./"], [src^="../"]').forEach((item) =>
     _rebaseHtmlElement(item, "src", destination),
+  )
+  el.querySelectorAll("[srcset]").forEach((item) =>
+    item.setAttribute("srcset", rebaseSrcset(item.getAttribute("srcset")!, destination)),
   )
 }
 

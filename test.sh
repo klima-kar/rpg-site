@@ -157,6 +157,30 @@ wait_for_log 'Done rebuilding' "$inn"
 expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
 stop_watcher
 
+echo "== every smaller copy a page names in srcset exists, also for a transcluded note and a file name with a comma"
+cp -r "$wiki" "$tmp/image-wiki"
+mkdir -p "$tmp/image-wiki/content/assets"
+picture=$tmp/image-wiki/content/assets/"Zatoka, świt.webp"
+(cd "$tree" && node -e '
+require("sharp")({ create: { width: 1000, height: 600, channels: 3, background: "#a40" } }).toFile(process.argv[1])
+' "$picture")
+printf '![[assets/Zatoka, świt.webp]]\n\nA bay.\n' >"$tmp/image-wiki/content/03-Locations/Bay.md"
+printf 'We sailed.\n\n![[Bay]]\n' >"$tmp/image-wiki/content/01-Sessions/Voyage.md"
+"$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$tmp/image" >/dev/null
+python3 - "$tmp/image" 03-Locations/Bay.html 03-Locations/index.html 01-Sessions/Voyage.html <<'EOF' || fail "srcset does not match the built files"
+import html, pathlib, re, sys, urllib.parse
+root = pathlib.Path(sys.argv[1])
+for page in sys.argv[2:]:
+    sets = re.findall(r'srcset="([^"]+)"', (root / page).read_text())
+    named = [html.unescape(candidate).split(" ")[0] for value in sets for candidate in value.split(", ")]
+    if len(named) != 3:
+        sys.exit(f"{page}: expected one image in three sizes, got {named}")
+    for url in named:
+        path = urllib.parse.unquote(urllib.parse.urljoin(f"https://site/{page}", url).removeprefix("https://site/"))
+        if not (root / path).is_file():
+            sys.exit(f"{page}: {path} was not built")
+EOF
+
 echo "== refuses a wiki that holds site code"
 mkdir -p "$wiki/quartz/util"
 echo 'export {}' >"$wiki/quartz/util/path.ts"

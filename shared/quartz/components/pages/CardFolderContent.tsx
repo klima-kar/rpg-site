@@ -4,8 +4,8 @@ import { Card } from "../rpg/Card"
 import {
   Arc,
   coverImage,
+  coverOnPage,
   folderName,
-  imageHref,
   isSessionPage,
   pageTitle,
   readArcs,
@@ -89,7 +89,7 @@ export default (() => {
     const href = (target: string) => resolveRelative(slug, target as FullSlug)
     const img = (file: QuartzPluginData | null | undefined) => {
       const cover = coverImage(file)
-      return cover ? imageHref(slug, cover) : undefined
+      return cover ? coverOnPage(ctx, slug, cover) : undefined
     }
 
     const trie = (ctx.trie ??= trieFromAllFiles(allFiles))

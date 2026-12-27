@@ -361,3 +361,13 @@ describe("resolveRelative", () => {
     assert.strictEqual(path.resolveRelative("abc/def" as FullSlug, "ghi/" as SimpleSlug), "../ghi/")
   })
 })
+
+test("rebaseSrcset moves the relative URLs only", () => {
+  assert.strictEqual(
+    path.rebaseSrcset(
+      "../assets/a%2C-b.webp.480.webp 480w, ./c.webp 800w, https://example.com/../d.webp 2x, /e.webp 3x",
+      new URL("https://test.example.com/wiki/01-Notes/A"),
+    ),
+    "/wiki/assets/a%2C-b.webp.480.webp 480w, /wiki/01-Notes/c.webp 800w, https://example.com/../d.webp 2x, /e.webp 3x",
+  )
+})

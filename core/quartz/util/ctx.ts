@@ -1,6 +1,7 @@
 import { QuartzConfig } from "../cfg"
 import { QuartzPluginData } from "../plugins/vfile"
 import { FileTrieNode } from "./fileTrie"
+import type { Images } from "./images"
 import { FilePath, FullSlug } from "./path"
 
 export interface Argv {
@@ -28,6 +29,7 @@ export interface BuildCtx {
   allSlugs: FullSlug[]
   allFiles: FilePath[]
   trie?: FileTrieNode<BuildTimeTrieData>
+  images?: Images
   incremental: boolean
 }
 
@@ -47,4 +49,4 @@ export function trieFromAllFiles(allFiles: QuartzPluginData[]): FileTrieNode<Bui
   return trie
 }
 
-export type WorkerSerializableBuildCtx = Omit<BuildCtx, "cfg" | "trie">
+export type WorkerSerializableBuildCtx = Omit<BuildCtx, "cfg" | "trie" | "images">

@@ -113,6 +113,7 @@ export const QuoteBubbles: QuartzTransformerPlugin = () => {
                       alt: speaker,
                       className: ["rpg-voice-portrait"],
                       loading: "lazy",
+                      sizes: "60px",
                     },
                   },
                 })
