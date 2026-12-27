@@ -116,7 +116,12 @@ async function _navigate(url: URL, isBack: boolean = false) {
   const elementsToRemove = document.head.querySelectorAll(":not([data-persist])")
   elementsToRemove.forEach((el) => el.remove())
   const elementsToAdd = html.head.querySelectorAll(":not([data-persist])")
-  elementsToAdd.forEach((el) => document.head.appendChild(el))
+  // WHY: a page opened before a deploy has no persistent font links. It takes the <noscript> copy,
+  // which is a real element in a parsed document; a page that has the links must not load them twice.
+  const loaded = new Set([...document.head.querySelectorAll("link")].map((link) => link.href))
+  elementsToAdd.forEach((el) => {
+    if (!loaded.has((el as HTMLLinkElement).href)) document.head.appendChild(el)
+  })
 
   // WHY: the URL changes only now, after the morph, so relative addresses resolve against the new page.
   if (!isBack) {
