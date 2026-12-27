@@ -32,6 +32,9 @@ const defaultOptions: SocialImageOptions = {
   excludeRoot: false,
 }
 
+// WHY: sharp and all file access share libuv's four threads, so more images at once hold up the asset copies.
+const CONCURRENCY = 4
+
 async function generateSocialImage(
   { cfg, description, fonts, title, fileData }: ImageOptions,
   userOpts: SocialImageOptions,
@@ -127,10 +130,16 @@ export const CustomOgImages: QuartzEmitterPlugin<Partial<SocialImageOptions>> = 
       const bodyFont = cfg.theme.typography.body
       const fonts = await getSatoriFonts(headerFont, bodyFont)
 
-      for (const [_tree, vfile] of content) {
-        if (coverImage(vfile.data)) continue
-        yield processOgImage(ctx, vfile.data, fonts, fullOptions)
+      const pages = content.map(([_tree, vfile]) => vfile.data).filter((page) => !coverImage(page))
+      const queue = pages.values()
+      const render = async () => {
+        const written: FilePath[] = []
+        for (const page of queue) {
+          written.push(await processOgImage(ctx, page, fonts, fullOptions))
+        }
+        return written
       }
+      yield* (await Promise.all(Array.from({ length: CONCURRENCY }, render))).flat()
     },
     async *partialEmit(ctx, _content, _resources, changeEvents) {
       const cfg = ctx.cfg.configuration
