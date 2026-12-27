@@ -2,6 +2,7 @@ import { FilePath, joinSegments, slugifyFilePath } from "../../util/path"
 import { QuartzEmitterPlugin } from "../types"
 import path from "path"
 import fs from "fs"
+import { copyOver } from "../../util/copyOver"
 import { glob } from "../../util/glob"
 import { Argv } from "../../util/ctx"
 import { deleteCopies, rewriteCopies, writeCopies } from "../../util/images"
@@ -22,7 +23,7 @@ const copyFile = async (argv: Argv, fp: FilePath) => {
   const dir = path.dirname(dest) as FilePath
   await fs.promises.mkdir(dir, { recursive: true })
 
-  await fs.promises.copyFile(src, dest)
+  await copyOver(src, dest)
   return dest
 }
 
