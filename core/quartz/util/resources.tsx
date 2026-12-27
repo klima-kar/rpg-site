@@ -63,7 +63,10 @@ export function CSSResourceToStyleElement(resource: CSSResource, preserve?: bool
 
 // WHY: preact leaves out attributes that begin with "on"; HTML ignores the case of their names.
 // SPA navigation would set a changed media attribute back to "print", so only the sheet changes.
-const applyWhenLoaded = { ONLOAD: "if(this.sheet)this.sheet.media.mediaText='all'" }
+const applyWhenLoaded = {
+  ONLOAD: "if(this.sheet)this.sheet.media.mediaText='all'",
+  ONERROR: "this.remove()",
+}
 
 /** A stylesheet that neither the first paint nor the page's scripts wait for. */
 export function NonBlockingStylesheet({ href, persist }: { href: string; persist?: boolean }) {
