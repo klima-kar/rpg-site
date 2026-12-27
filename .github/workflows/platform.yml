@@ -141,8 +141,6 @@ jobs:
           repository: ${{ matrix.wiki.repository }}
           ref: ${{ matrix.wiki.ref }}
           fetch-depth: 0
-          # WHY: dates need only commits and trees; libgit2 cannot fetch a missing blob, so a build step must never read an old one
-          filter: blob:none
           path: wiki
           persist-credentials: false
 
