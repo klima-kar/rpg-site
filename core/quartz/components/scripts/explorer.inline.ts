@@ -20,6 +20,8 @@ type FolderState = {
 }
 
 let currentExplorerState: Array<FolderState>
+const tries = new Map<string, FileTrieNode>()
+const unrenderedFolders = new WeakMap<Element, () => void>()
 function toggleExplorer(this: HTMLElement) {
   const nearestExplorer = this.closest(".explorer") as HTMLElement
   if (!nearestExplorer) return
@@ -38,9 +40,9 @@ function toggleExplorer(this: HTMLElement) {
 }
 
 function toggleFolder(evt: MouseEvent) {
-  evt.stopPropagation()
   const target = evt.target as MaybeHTMLElement
-  if (!target) return
+  if (!target?.matches(".folder-button, .folder-icon")) return
+  evt.stopPropagation()
 
   // Check if target was svg icon or button
   const isSvg = target.nodeName === "svg"
@@ -57,6 +59,8 @@ function toggleFolder(evt: MouseEvent) {
   const childFolderContainer = folderContainer.nextElementSibling as MaybeHTMLElement
   if (!childFolderContainer) return
 
+  unrenderedFolders.get(childFolderContainer)?.()
+  unrenderedFolders.delete(childFolderContainer)
   childFolderContainer.classList.toggle("open")
 
   // Collapse folder container
@@ -95,10 +99,22 @@ function createFileNode(currentSlug: FullSlug, node: FileTrieNode): HTMLLIElemen
   return li
 }
 
+function createNode(
+  currentSlug: FullSlug,
+  node: FileTrieNode,
+  opts: ParsedOptions,
+  savedState: Map<string, boolean>,
+): HTMLLIElement {
+  return node.isFolder
+    ? createFolderNode(currentSlug, node, opts, savedState)
+    : createFileNode(currentSlug, node)
+}
+
 function createFolderNode(
   currentSlug: FullSlug,
   node: FileTrieNode,
   opts: ParsedOptions,
+  savedState: Map<string, boolean>,
 ): HTMLLIElement {
   const template = document.getElementById("template-folder") as HTMLTemplateElement
   const clone = template.content.cloneNode(true) as DocumentFragment
@@ -130,9 +146,7 @@ function createFolderNode(
   }
 
   // if the saved state is collapsed or the default state is collapsed
-  const isCollapsed =
-    currentExplorerState.find((item) => item.path === folderPath)?.collapsed ??
-    opts.folderDefaultState === "collapsed"
+  const isCollapsed = savedState.get(folderPath) ?? opts.folderDefaultState === "collapsed"
 
   // if this folder is a prefix of the current path we
   // want to open it anyways
@@ -140,15 +154,17 @@ function createFolderNode(
   const folderIsPrefixOfCurrentSlug =
     simpleFolderPath === currentSlug.slice(0, simpleFolderPath.length)
 
-  if (!isCollapsed || folderIsPrefixOfCurrentSlug) {
-    folderOuter.classList.add("open")
+  const renderChildren = () => {
+    for (const child of node.children) {
+      ul.appendChild(createNode(currentSlug, child, opts, savedState))
+    }
   }
 
-  for (const child of node.children) {
-    const childNode = child.isFolder
-      ? createFolderNode(currentSlug, child, opts)
-      : createFileNode(currentSlug, child)
-    ul.appendChild(childNode)
+  if (!isCollapsed || folderIsPrefixOfCurrentSlug) {
+    folderOuter.classList.add("open")
+    renderChildren()
+  } else {
+    unrenderedFolders.set(folderOuter, renderChildren)
   }
 
   return li
@@ -177,22 +193,27 @@ async function setupExplorer(currentSlug: FullSlug) {
     )
 
     const data = await fetchData
-    const entries = [...Object.entries(data)] as [FullSlug, ContentDetails][]
-    const trie = FileTrieNode.fromEntries(entries)
+    const trieKey = explorer.dataset.dataFns ?? ""
+    let trie = tries.get(trieKey)
+    if (!trie) {
+      const entries = [...Object.entries(data)] as [FullSlug, ContentDetails][]
+      trie = FileTrieNode.fromEntries(entries)
 
-    // Apply functions in order
-    for (const fn of opts.order) {
-      switch (fn) {
-        case "filter":
-          if (opts.filterFn) trie.filter(opts.filterFn)
-          break
-        case "map":
-          if (opts.mapFn) trie.map(opts.mapFn)
-          break
-        case "sort":
-          if (opts.sortFn) trie.sort(opts.sortFn)
-          break
+      // Apply functions in order
+      for (const fn of opts.order) {
+        switch (fn) {
+          case "filter":
+            if (opts.filterFn) trie.filter(opts.filterFn)
+            break
+          case "map":
+            if (opts.mapFn) trie.map(opts.mapFn)
+            break
+          case "sort":
+            if (opts.sortFn) trie.sort(opts.sortFn)
+            break
+        }
       }
+      tries.set(trieKey, trie)
     }
 
     // Get folder paths for state management
@@ -206,17 +227,13 @@ async function setupExplorer(currentSlug: FullSlug) {
       }
     })
 
-    const explorerUl = explorer.querySelector(".explorer-ul")
+    const explorerUl = explorer.querySelector<HTMLElement>(".explorer-ul")
     if (!explorerUl) continue
 
     // Create and insert new content
     const fragment = document.createDocumentFragment()
     for (const child of trie.children) {
-      const node = child.isFolder
-        ? createFolderNode(currentSlug, child, opts)
-        : createFileNode(currentSlug, child)
-
-      fragment.appendChild(node)
+      fragment.appendChild(createNode(currentSlug, child, opts, oldIndex))
     }
     explorerUl.insertBefore(fragment, explorerUl.firstChild)
 
@@ -241,24 +258,8 @@ async function setupExplorer(currentSlug: FullSlug) {
       window.addCleanup(() => button.removeEventListener("click", toggleExplorer))
     }
 
-    // Set up folder click handlers
-    if (opts.folderClickBehavior === "collapse") {
-      const folderButtons = explorer.getElementsByClassName(
-        "folder-button",
-      ) as HTMLCollectionOf<HTMLElement>
-      for (const button of folderButtons) {
-        button.addEventListener("click", toggleFolder)
-        window.addCleanup(() => button.removeEventListener("click", toggleFolder))
-      }
-    }
-
-    const folderIcons = explorer.getElementsByClassName(
-      "folder-icon",
-    ) as HTMLCollectionOf<HTMLElement>
-    for (const icon of folderIcons) {
-      icon.addEventListener("click", toggleFolder)
-      window.addCleanup(() => icon.removeEventListener("click", toggleFolder))
-    }
+    explorerUl.addEventListener("click", toggleFolder)
+    window.addCleanup(() => explorerUl.removeEventListener("click", toggleFolder))
   }
 }
 

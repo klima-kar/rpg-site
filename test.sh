@@ -27,7 +27,7 @@ wiki=$tmp/wiki
 echo "== the starter theme builds the synthetic wiki"
 "$ROOT/build.sh" "$wiki" --tree "$tree" --out "$tmp/public"
 for page in index.html "01-Sessions/Session-1---The-Road.html" 02-People/Party/Ana.html 03-Locations/Harbor.html \
-    static/contentIndex.json sitemap.xml; do
+    static/contentIndex.json static/searchText.json sitemap.xml; do
     [[ -s $tmp/public/$page ]] || fail "$page was not built"
 done
 grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site title"
@@ -43,6 +43,9 @@ grep -qF '<span class="katex-display"><span class="katex"><span class="katex-htm
 sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article"
 grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
 ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
+grep -qF '/katex.min.css" media="print" fetchpriority="high" ONLOAD="' "$tmp/observatory-article" ||
+    fail "Observatory.html: the article does not carry a non-blocking stylesheet of its formulas (popovers and SPA navigation need it there)"
+! grep -qF 'cdn.jsdelivr.net' "$tmp/public/03-Locations/Harbor.html" || fail "Harbor.html: a page without formulas loads KaTeX"
 
 echo "== the repo's own contracts (layers, wiki.yml's callers, secrets)"
 RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
@@ -50,6 +53,12 @@ RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
 edit_site_json() {
     python3 -c 'import json, sys; path = sys.argv[1]; site = json.load(open(path)); site.update(json.loads(sys.argv[2])); open(path, "w").write(json.dumps(site, ensure_ascii=False, indent=2) + "\n")' "$@"
 }
+
+echo "== the text of the notes is in searchText.json, one note per line, and not in contentIndex.json"
+grep -q '^\["03-Locations/Observatory",".*The tide follows' "$tmp/public/static/searchText.json" ||
+    fail "searchText.json: no line with the text of Observatory"
+grep -qF '"03-Locations/Observatory":{' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json: no Observatory"
+! grep -qF 'The tide follows' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json holds the text of a note"
 
 echo "== interface strings come from i18n/<language>.yaml, site.json's strings override single keys"
 grep -qF '>Latest session<' "$tmp/public/index.html" || fail "index.html: no string from i18n/en.yaml"
@@ -124,6 +133,35 @@ for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03
     grep -qF "$want" "$tmp/twin/03-Locations/Cave/index.html" || fail "03-Locations/Cave/index.html: no $want"
 done
 [[ -s $tmp/twin/03-Locations/Cave-og-image.webp ]] || fail "03-Locations/Cave-og-image.webp was not built"
+
+echo "== a page's date is its last commit's, merges aside; a file's own when it was never committed"
+cp -r "$wiki" "$tmp/git-wiki"
+commit() {
+    GIT_AUTHOR_DATE=$1 GIT_COMMITTER_DATE=$1 git -C "$tmp/git-wiki" -c user.name=test -c user.email=test@example.com "${@:2}"
+}
+git init -q -b main "$tmp/git-wiki"
+"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null 2>&1 ||
+    fail "a wiki in a repository without commits was not built"
+git -C "$tmp/git-wiki" add .
+commit 2020-01-01T12:00:00Z commit -qm all
+git -C "$tmp/git-wiki" switch -qc side
+echo 'High tide.' >>"$tmp/git-wiki/content/03-Locations/Harbor.md"
+commit 2021-02-02T12:00:00Z commit -qam harbor
+git -C "$tmp/git-wiki" switch -q main
+commit 2022-03-03T12:00:00Z merge -q --no-ff -m merge side
+echo 'New.' >"$tmp/git-wiki/content/03-Locations/Żuraw [1].md"
+touch -d 2023-04-04T12:00:00Z "$tmp/git-wiki/content/03-Locations/Żuraw [1].md"
+expect_date() {
+    grep -qF "<time datetime=\"$2T12:00:00.000Z\"" "$tmp/git/03-Locations/$1.html" || fail "$1.html: the page's date is not $2"
+}
+"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
+expect_date Observatory 2020-01-01
+expect_date Harbor 2021-02-02
+expect_date 'Żuraw-[1]' 2023-04-04
+git -C "$tmp/git-wiki" add .
+commit 2024-05-05T12:00:00Z commit -qm crane
+"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
+expect_date 'Żuraw-[1]' 2024-05-05
 
 echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page"
 cp -r "$wiki" "$tmp/alias-wiki"

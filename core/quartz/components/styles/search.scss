@@ -91,6 +91,21 @@
         }
       }
 
+      & > .search-status {
+        box-sizing: border-box;
+        width: fit-content;
+        min-height: 2em;
+        margin: -2em 0 0;
+        padding: 0.3em 1em;
+        font-size: 0.9rem;
+        line-height: 1.4;
+        color: var(--darkgray);
+
+        &:empty {
+          display: none;
+        }
+      }
+
       & > .search-layout {
         display: none;
         flex-direction: row;
