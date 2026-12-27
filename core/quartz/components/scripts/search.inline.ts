@@ -74,6 +74,7 @@ const titleIndex = createIndex(["title", "tags"])
 const textIndex = createIndex(["content"])
 const texts: Map<FullSlug, string> = new Map()
 const textStallMs = 15_000
+const firstTextResultsMs = 500
 const indexingSliceMs = 30
 
 const p = new DOMParser()
@@ -247,7 +248,11 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
   async function loadTextAndRefresh() {
     if (textLoaded || waitingForText) return
     waitingForText = true
+    const showFirstTextResults = setInterval(() => {
+      if (onThisPage && searchBar.value !== "" && results.childElementCount === 0) void search()
+    }, firstTextResultsMs)
     await loadText().catch(console.error)
+    clearInterval(showFirstTextResults)
     waitingForText = false
     if (!onThisPage) return
     showStatus(textLoaded ? "loaded" : "failed")
