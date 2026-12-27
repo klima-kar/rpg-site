@@ -587,9 +587,11 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
     { rootMargin: "50%" },
   )
   observer.observe(app.canvas)
+  document.addEventListener("visibilitychange", requestDraw)
 
   return () => {
     observer.disconnect()
+    document.removeEventListener("visibilitychange", requestDraw)
     simulation.stop()
     onScreen = false
     cancelAnimationFrame(pendingFrame)
