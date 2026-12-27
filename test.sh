@@ -44,18 +44,18 @@ sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article
 grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
 ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
 
-echo "== the text of the notes is in searchText.json, one note per line, and not in contentIndex.json"
-grep -q '^\["03-Locations/Observatory",".*The tide follows' "$tmp/public/static/searchText.json" ||
-    fail "searchText.json: no line with the text of Observatory"
-grep -qF '"03-Locations/Observatory":{' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json: no Observatory"
-! grep -qF 'The tide follows' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json holds the text of a note"
-
 echo "== the repo's own contracts (layers, wiki.yml's callers, secrets)"
 RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
 
 edit_site_json() {
     python3 -c 'import json, sys; path = sys.argv[1]; site = json.load(open(path)); site.update(json.loads(sys.argv[2])); open(path, "w").write(json.dumps(site, ensure_ascii=False, indent=2) + "\n")' "$@"
 }
+
+echo "== the text of the notes is in searchText.json, one note per line, and not in contentIndex.json"
+grep -q '^\["03-Locations/Observatory",".*The tide follows' "$tmp/public/static/searchText.json" ||
+    fail "searchText.json: no line with the text of Observatory"
+grep -qF '"03-Locations/Observatory":{' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json: no Observatory"
+! grep -qF 'The tide follows' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json holds the text of a note"
 
 echo "== interface strings come from i18n/<language>.yaml, site.json's strings override single keys"
 grep -qF '>Latest session<' "$tmp/public/index.html" || fail "index.html: no string from i18n/en.yaml"
