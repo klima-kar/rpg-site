@@ -247,7 +247,8 @@ document.addEventListener("nav", async () => {
     await mermaid.run({ nodes })
   }
 
-  // WHY: mermaid sizes its boxes to the font of the moment
+  // WHY: mermaid sizes its boxes to the font of the moment; one already loaded needs a moment to say so
+  await Promise.race([font, new Promise((resolve) => setTimeout(resolve, 50))])
   const isFontLate = !isFontReady
   await renderMermaid()
   if (isFontLate) font.then(() => isShown && renderMermaid())
