@@ -138,6 +138,15 @@ export const CrawlLinks: QuartzTransformerPlugin<Partial<Options>> = (userOpts) 
                 }
               }
 
+              const isPlayer =
+                ["video", "audio"].includes(node.tagName) &&
+                // WHY: a lazy <audio> without controls has no box and never loads
+                node.properties?.controls &&
+                node.properties.preload === undefined
+              if (node.tagName === "iframe" || isPlayer) {
+                node.properties.loading ??= "lazy"
+              }
+
               // transform all other resources that may use links
               if (
                 ["img", "video", "audio", "iframe"].includes(node.tagName) &&

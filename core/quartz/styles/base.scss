@@ -584,6 +584,10 @@ video {
   border-radius: 5px;
 }
 
+video:not([width][height]) {
+  aspect-ratio: auto 16 / 9;
+}
+
 .spacer {
   flex: 2 1 auto;
 }
