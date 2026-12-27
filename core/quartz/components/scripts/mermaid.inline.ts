@@ -251,7 +251,7 @@ document.addEventListener("nav", async () => {
   await Promise.race([font, new Promise((resolve) => setTimeout(resolve, 50))])
   const isFontLate = !isFontReady
   await renderMermaid()
-  if (isFontLate) font.then(() => isShown && renderMermaid())
+  if (isFontLate) font.then(() => (isShown ? renderMermaid() : undefined))
   document.addEventListener("themechange", renderMermaid)
   window.addCleanup(() => document.removeEventListener("themechange", renderMermaid))
 
