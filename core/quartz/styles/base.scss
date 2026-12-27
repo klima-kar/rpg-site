@@ -579,7 +579,7 @@ video {
   border-radius: 5px;
 }
 
-video {
+video:not([width][height]) {
   aspect-ratio: auto 16 / 9;
 }
 
