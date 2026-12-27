@@ -149,7 +149,8 @@ function highlight(searchTerm: string, text: string, trim?: boolean) {
 function highlightHTML(searchTerm: string, el: HTMLElement) {
   const p = new DOMParser()
   const tokenizedTerms = tokenizeTerm(searchTerm)
-  const html = p.parseFromString(el.innerHTML, "text/html")
+  // WHY: without the tag the parser moves a leading <link> into the head, which is dropped here
+  const html = p.parseFromString(`<body>${el.innerHTML}`, "text/html")
 
   const createHighlightSpan = (text: string) => {
     const span = document.createElement("span")
