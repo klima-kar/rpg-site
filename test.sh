@@ -131,6 +131,35 @@ for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03
 done
 [[ -s $tmp/twin/03-Locations/Cave-og-image.webp ]] || fail "03-Locations/Cave-og-image.webp was not built"
 
+echo "== a page's date is its last commit's, merges aside; a file's own when it was never committed"
+cp -r "$wiki" "$tmp/git-wiki"
+commit() {
+    GIT_AUTHOR_DATE=$1 GIT_COMMITTER_DATE=$1 git -C "$tmp/git-wiki" -c user.name=test -c user.email=test@example.com "${@:2}"
+}
+git init -q -b main "$tmp/git-wiki"
+"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null 2>&1 ||
+    fail "a wiki in a repository without commits was not built"
+git -C "$tmp/git-wiki" add .
+commit 2020-01-01T12:00:00Z commit -qm all
+git -C "$tmp/git-wiki" switch -qc side
+echo 'High tide.' >>"$tmp/git-wiki/content/03-Locations/Harbor.md"
+commit 2021-02-02T12:00:00Z commit -qam harbor
+git -C "$tmp/git-wiki" switch -q main
+commit 2022-03-03T12:00:00Z merge -q --no-ff -m merge side
+echo 'New.' >"$tmp/git-wiki/content/03-Locations/Żuraw [1].md"
+touch -d 2023-04-04T12:00:00Z "$tmp/git-wiki/content/03-Locations/Żuraw [1].md"
+expect_date() {
+    grep -qF "<time datetime=\"$2T12:00:00.000Z\"" "$tmp/git/03-Locations/$1.html" || fail "$1.html: the page's date is not $2"
+}
+"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
+expect_date Observatory 2020-01-01
+expect_date Harbor 2021-02-02
+expect_date 'Żuraw-[1]' 2023-04-04
+git -C "$tmp/git-wiki" add .
+commit 2024-05-05T12:00:00Z commit -qm crane
+"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
+expect_date 'Żuraw-[1]' 2024-05-05
+
 echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page"
 cp -r "$wiki" "$tmp/alias-wiki"
 printf -- '---\naliases: [Old Town/Port]\npermalink: atlas/pier\n---\nA quay.\n' >"$tmp/alias-wiki/content/03-Locations/Quay.md"

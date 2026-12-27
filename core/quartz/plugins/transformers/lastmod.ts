@@ -1,4 +1,5 @@
 import fs from "fs"
+import { execFileSync } from "child_process"
 import { Repository } from "@napi-rs/simple-git"
 import { QuartzTransformerPlugin } from "../types"
 import path from "path"
@@ -37,6 +38,42 @@ function coerceDate(fp: string, d: any): Date {
   return invalidDate ? new Date() : dt
 }
 
+let gitDates: { buildId: string; byPath: Map<string, number> } | undefined
+
+/** When each file of the repository last changed, by its path in it; merge commits do not count. */
+function latestModifiedDates(workdir: string, buildId: string) {
+  if (gitDates?.buildId === buildId) return gitDates.byPath
+
+  const byPath = new Map<string, number>()
+  gitDates = { buildId, byPath }
+
+  let log: string
+  try {
+    // WHY: git ignores a repository of another user (a container's mount) unless told it is safe.
+    log = execFileSync(
+      "git",
+      [
+        ...["-c", "safe.directory=*", "-c", "log.showSignature=false", "-C", workdir],
+        ...["log", "--no-merges", "--no-renames", "--name-only", "-z", "--format=%x01%ct"],
+      ],
+      { encoding: "utf-8", maxBuffer: Infinity },
+    )
+  } catch (err) {
+    console.log(styleText("yellow", `\nWarning: no page dates from git: ${(err as Error).message}`))
+    return byPath
+  }
+  let committed = 0
+  for (const entry of log.split("\0")) {
+    if (entry.startsWith("\x01")) {
+      committed = Number(entry.slice(1)) * 1000
+    } else {
+      const file = entry.replace(/^\n/, "")
+      if (!byPath.has(file)) byPath.set(file, committed)
+    }
+  }
+  return byPath
+}
+
 type MaybeDate = undefined | string | number
 export const CreatedModifiedDate: QuartzTransformerPlugin<Partial<Options>> = (userOpts) => {
   const opts = { ...defaultOptions, ...userOpts }
@@ -45,8 +82,9 @@ export const CreatedModifiedDate: QuartzTransformerPlugin<Partial<Options>> = (u
     markdownPlugins(ctx) {
       return [
         () => {
-          let repo: Repository | undefined = undefined
+          let repo: Repository | undefined
           let repositoryWorkdir: string
+          let latestModified: Map<string, number> | undefined
           if (opts.priority.includes("git")) {
             try {
               repo = Repository.discover(ctx.argv.directory)
@@ -59,6 +97,9 @@ export const CreatedModifiedDate: QuartzTransformerPlugin<Partial<Options>> = (u
                 ),
               )
             }
+          }
+          if (repo) {
+            latestModified = latestModifiedDates(repositoryWorkdir!, ctx.buildId)
           }
 
           return async (_tree, file) => {
@@ -77,11 +118,9 @@ export const CreatedModifiedDate: QuartzTransformerPlugin<Partial<Options>> = (u
                 created ||= file.data.frontmatter.created as MaybeDate
                 modified ||= file.data.frontmatter.modified as MaybeDate
                 published ||= file.data.frontmatter.published as MaybeDate
-              } else if (source === "git" && repo) {
-                try {
-                  const relativePath = path.relative(repositoryWorkdir, fullFp)
-                  modified ||= await repo.getFileLatestModifiedDateAsync(relativePath)
-                } catch {
+              } else if (source === "git" && latestModified && !modified) {
+                modified = latestModified.get(path.relative(repositoryWorkdir, fullFp))
+                if (!modified) {
                   console.log(
                     styleText(
                       "yellow",
