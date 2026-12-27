@@ -26,6 +26,13 @@ const PERMISSIONS_CALLERS_GRANT = {
 const wiki = yaml.load(fs.readFileSync(path.join(WORKFLOWS, "wiki.yml"), "utf-8"))
 const inputs = wiki.on.workflow_call.inputs
 
+test("graph.js keeps the arguments that pages opened before a deploy call it with", () => {
+  const file = "core/quartz/components/scripts/graph.lazy.ts"
+  const signature = "renderGraph(graph: HTMLElement, fullSlug: FullSlug, signal: AbortSignal)"
+  const source = fs.readFileSync(path.join(ROOT, file), "utf-8")
+  assert.ok(source.includes(`export async function ${signature}`), `${file}: ${signature}`)
+})
+
 test("no file is in both core/ and shared/, where one copy would never be built", () => {
   const files = (dir) =>
     fs
