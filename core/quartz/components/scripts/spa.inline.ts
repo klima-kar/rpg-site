@@ -18,7 +18,7 @@ const isLocalUrl = (href: string) => {
 
 const isSamePage = (url: URL): boolean => {
   const sameOrigin = url.origin === window.location.origin
-  const samePath = url.pathname === window.location.pathname
+  const samePath = url.pathname === shownUrl.pathname
   return sameOrigin && samePath
 }
 
@@ -30,18 +30,27 @@ const getOpts = ({ target }: Event): { url: URL; scroll?: boolean } | undefined 
   if ("routerIgnore" in a.dataset) return
   const { href } = a
   if (!isLocalUrl(href)) return
-  return { url: new URL(href), scroll: "routerNoscroll" in a.dataset ? false : undefined }
+  // WHY: until a back/forward download ends, the address, and with it a.href, is not of the page on screen
+  const url = new URL(a.getAttribute("href") ?? href, shownUrl)
+  return { url, scroll: "routerNoscroll" in a.dataset ? false : undefined }
 }
 
 function notifyNav(url: FullSlug) {
+  const index = fetchData
+  let isShown = true
+  window.addCleanup(() => (isShown = false))
+  // WHY: a script still waiting for the index of a page already left would draw into the next page as well
+  window.fetchData = new Promise((resolve) => index.then((data) => isShown && resolve(data)))
   const event: CustomEventMap["nav"] = new CustomEvent("nav", { detail: { url } })
   document.dispatchEvent(event)
+  window.fetchData = index
 }
 
 const cleanupFns: Set<(...args: any[]) => void> = new Set()
 window.addCleanup = (fn) => cleanupFns.add(fn)
 
 function startLoading() {
+  document.querySelector(".navigation-failed")?.setAttribute("hidden", "")
   const loadingBar = document.createElement("div")
   loadingBar.className = "navigation-progress"
   loadingBar.style.width = "0"
@@ -54,32 +63,64 @@ function startLoading() {
   }, 100)
 }
 
-let isNavigating = false
+function stopLoading() {
+  document.querySelector(".navigation-progress")?.remove()
+}
+
+const downloadLimitMs = 15_000
+let navigation: AbortController | undefined
+let shownUrl = new URL(window.location.href)
+let shownEntry = -1
+let shownScroll: number | undefined
+let isLeaving = false
+
+function cancelNavigation() {
+  navigation?.abort()
+  navigation = undefined
+  // WHY: a page the browser itself still waits for would later replace the one chosen after it
+  if (isLeaving) window.stop()
+  isLeaving = false
+  stopLoading()
+}
+
+function pushEntry(url: URL) {
+  history.pushState({ entry: (history.state?.entry ?? shownEntry) + 1 }, "", url)
+}
+
+function markShown() {
+  shownUrl = new URL(window.location.href)
+  shownScroll = undefined
+  shownEntry = history.state?.entry ?? shownEntry + 1
+  history.replaceState({ entry: shownEntry }, "")
+}
+
+function stayOnShownPage() {
+  stopLoading()
+  document.querySelector(".navigation-failed")?.removeAttribute("hidden")
+  const distance = shownEntry - history.state?.entry
+  if (!distance) return
+  // WHY: the browser has begun a smooth scroll to the place saved for the page that did not load
+  const top = shownScroll
+  const scrollBack = () => window.scrollTo({ top, behavior: "instant" })
+  window.addEventListener("popstate", () => requestAnimationFrame(scrollBack), { once: true })
+  history.go(distance)
+}
+
 let p: DOMParser
-async function _navigate(url: URL, isBack: boolean = false) {
-  isNavigating = true
-  startLoading()
+async function downloadPage(url: URL, signal: AbortSignal) {
+  const res = await fetchCanonical(url, signal)
+  // WHY: GitHub Pages redirects folder pages to a trailing slash; keep it so relative links resolve
+  const finalUrl = new URL(res.url)
+  if (finalUrl.origin === url.origin && finalUrl.pathname !== url.pathname) {
+    url = new URL(finalUrl.pathname + url.search + url.hash, url.origin)
+  }
+  const isHtml = res.headers.get("content-type")?.startsWith("text/html")
+  if (!isHtml || res.status >= 500) return
+  return { url, contents: await res.text() }
+}
+
+async function showPage(url: URL, contents: string, isBack: boolean) {
   p = p || new DOMParser()
-  const contents = await fetchCanonical(url)
-    .then((res) => {
-      // WHY: GitHub Pages redirects folder pages to a trailing slash; keep it so relative links resolve
-      const finalUrl = new URL(res.url)
-      if (finalUrl.origin === url.origin && finalUrl.pathname !== url.pathname) {
-        url = new URL(finalUrl.pathname + url.search + url.hash, url.origin)
-      }
-      const contentType = res.headers.get("content-type")
-      if (contentType?.startsWith("text/html")) {
-        return res.text()
-      } else {
-        window.location.assign(url)
-      }
-    })
-    .catch(() => {
-      window.location.assign(url)
-    })
-
-  if (!contents) return
-
   const event: CustomEventMap["prenav"] = new CustomEvent("prenav", { detail: {} })
   document.dispatchEvent(event)
 
@@ -120,23 +161,55 @@ async function _navigate(url: URL, isBack: boolean = false) {
 
   // WHY: the URL changes only now, after the morph, so relative addresses resolve against the new page.
   if (!isBack) {
-    history.pushState({}, "", url)
+    pushEntry(url)
   }
+  markShown()
 
   notifyNav(getFullSlug(window))
   delete announcer.dataset.persist
 }
 
-async function navigate(url: URL, isBack: boolean = false) {
-  if (isNavigating) return
-  isNavigating = true
-  try {
-    await _navigate(url, isBack)
-  } catch (e) {
-    console.error(e)
+function loadWithoutRouter(url: URL, isBack: boolean) {
+  isLeaving = true
+  if (isBack) {
+    window.location.reload()
+  } else {
     window.location.assign(url)
+  }
+}
+
+async function navigate(url: URL, isBack: boolean = false) {
+  cancelNavigation()
+  const current = (navigation = new AbortController())
+  const { signal } = current
+  const limit = setTimeout(() => current.abort(), downloadLimitMs)
+  startLoading()
+  try {
+    const page = await downloadPage(url, signal)
+    if (current !== navigation) return
+    if (page) {
+      await showPage(page.url, page.contents, isBack)
+    } else {
+      loadWithoutRouter(url, isBack)
+    }
+  } catch (e) {
+    if (current !== navigation) return
+    console.error(e)
+    // WHY: fetch also fails on a redirect to another site, which only the browser itself can follow
+    const isReachable = signal.aborted
+      ? navigator.onLine
+      : await fetch(url, { redirect: "manual", signal }).then(
+          () => true,
+          () => false,
+        )
+    if (current !== navigation) return
+    if (isReachable) {
+      loadWithoutRouter(url, isBack)
+    } else {
+      stayOnShownPage()
+    }
   } finally {
-    isNavigating = false
+    clearTimeout(limit)
   }
 }
 
@@ -150,20 +223,27 @@ function createRouter() {
       event.preventDefault()
 
       if (isSamePage(url) && url.hash) {
+        cancelNavigation()
         const el = document.getElementById(decodeURIComponent(url.hash.substring(1)))
         el?.scrollIntoView()
-        history.pushState({}, "", url)
+        pushEntry(url)
+        markShown()
         return
       }
 
       navigate(url, false)
     })
 
-    window.addEventListener("popstate", (event) => {
-      const { url } = getOpts(event) ?? {}
-      if (window.location.hash && window.location.pathname === url?.pathname) return
-      navigate(new URL(window.location.toString()), true)
-      return
+    window.addEventListener("popstate", () => {
+      const url = new URL(window.location.toString())
+      if (isSamePage(url)) {
+        cancelNavigation()
+        markShown()
+        return
+      }
+
+      shownScroll ??= window.scrollY
+      navigate(url, true)
     })
   }
 
@@ -183,6 +263,7 @@ function createRouter() {
   })()
 }
 
+markShown()
 createRouter()
 notifyNav(getFullSlug(window))
 

@@ -43,6 +43,7 @@ search_folder: Search this folder…
 search_people: "Search: name, epithet, description…"
 filter_count: "{shown} of {total}"
 catalog_top_group: Party and factions
+navigation_failed: No connection, the page did not load. Try again.
 
 metadata: Metadata
 value_true: "Yes"
