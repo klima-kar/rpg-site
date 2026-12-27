@@ -483,7 +483,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
           if (Date.now() - dragStartTime < 500) {
             const node = graphData.nodes.find((n) => n.id === event.subject.id) as NodeData
             const targ = resolveRelative(fullSlug, node.id)
-            window.spaNavigate(new URL(targ, window.shownUrl))
+            window.spaNavigate(new URL(targ, window.location.toString()))
           }
         }),
     )
@@ -491,7 +491,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
     for (const node of nodeRenderData) {
       node.gfx.on("click", () => {
         const targ = resolveRelative(fullSlug, node.simulationData.id)
-        window.spaNavigate(new URL(targ, window.shownUrl))
+        window.spaNavigate(new URL(targ, window.location.toString()))
       })
     }
   }

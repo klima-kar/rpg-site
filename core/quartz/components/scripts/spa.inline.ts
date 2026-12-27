@@ -1,6 +1,6 @@
 import micromorph from "micromorph"
 import { FullSlug, RelativeURL, getFullSlug, normalizeRelativeURLs } from "../../util/path"
-import { fetchCanonical } from "./util"
+import { createNavigate } from "./navigate"
 
 const NODE_TYPE_ELEMENT = 1
 let announcer = document.createElement("route-announcer")
@@ -18,7 +18,7 @@ const isLocalUrl = (href: string) => {
 
 const isSamePage = (url: URL): boolean => {
   const sameOrigin = url.origin === window.location.origin
-  const samePath = url.pathname === window.shownUrl.pathname
+  const samePath = url.pathname === window.location.pathname
   return sameOrigin && samePath
 }
 
@@ -30,9 +30,7 @@ const getOpts = ({ target }: Event): { url: URL; scroll?: boolean } | undefined 
   if ("routerIgnore" in a.dataset) return
   const { href } = a
   if (!isLocalUrl(href)) return
-  // WHY: until a back/forward download ends, the address, and with it a.href, is not of the page on screen
-  const url = new URL(a.getAttribute("href") ?? href, window.shownUrl)
-  return { url, scroll: "routerNoscroll" in a.dataset ? false : undefined }
+  return { url: new URL(href), scroll: "routerNoscroll" in a.dataset ? false : undefined }
 }
 
 function notifyNav(url: FullSlug) {
@@ -55,6 +53,7 @@ const cleanupFns: Set<(...args: any[]) => void> = new Set()
 window.addCleanup = (fn) => cleanupFns.add(fn)
 
 function startLoading() {
+  stopLoading()
   document.querySelector(".navigation-failed")?.setAttribute("hidden", "")
   const loadingBar = document.createElement("div")
   loadingBar.className = "navigation-progress"
@@ -72,56 +71,23 @@ function stopLoading() {
   document.querySelector(".navigation-progress")?.remove()
 }
 
-const responseLimitMs = 15_000
-let navigation: AbortController | undefined
-let shownEntry = -1
-let shownScroll: number | undefined
-
-function cancelNavigation() {
-  navigation?.abort()
-  navigation = undefined
-  stopLoading()
-}
-
-function pushEntry(url: URL) {
-  history.pushState({ entry: (history.state?.entry ?? shownEntry) + 1 }, "", url)
-}
-
-function markShown() {
-  window.shownUrl = new URL(window.location.href)
-  shownScroll = undefined
-  shownEntry = history.state?.entry ?? shownEntry + 1
-  history.replaceState({ entry: shownEntry }, "")
-}
-
-function stayOnShownPage() {
-  stopLoading()
+function showFailure(): boolean {
   const message = document.querySelector(".navigation-failed")
   message?.removeAttribute("hidden")
   // WHY: hiding and showing it within one frame does not restart the fade-out
   message?.getAnimations().forEach((animation) => (animation.currentTime = 0))
-  const distance = shownEntry - history.state?.entry
-  if (!distance) return
-  // WHY: the browser has begun a smooth scroll to the place saved for the page that did not load
-  const top = shownScroll
-  const scrollBack = () => window.scrollTo({ top, behavior: "instant" })
-  window.addEventListener("popstate", () => requestAnimationFrame(scrollBack), { once: true })
-  history.go(distance)
+  return message !== null
+}
+
+function leave(url: URL, isBack: boolean) {
+  if (isBack) {
+    window.location.reload()
+  } else {
+    window.location.assign(url)
+  }
 }
 
 let p: DOMParser
-async function downloadPage(url: URL, request: typeof fetch) {
-  const res = await fetchCanonical(url, request)
-  // WHY: GitHub Pages redirects folder pages to a trailing slash; keep it so relative links resolve
-  const finalUrl = new URL(res.url)
-  if (finalUrl.origin === url.origin && finalUrl.pathname !== url.pathname) {
-    url = new URL(finalUrl.pathname + url.search + url.hash, url.origin)
-  }
-  const isHtml = res.headers.get("content-type")?.startsWith("text/html")
-  if (!isHtml || res.status >= 500) return
-  return { url, contents: await res.text() }
-}
-
 async function showPage(url: URL, contents: string, isBack: boolean) {
   p = p || new DOMParser()
   const event: CustomEventMap["prenav"] = new CustomEvent("prenav", { detail: {} })
@@ -164,56 +130,14 @@ async function showPage(url: URL, contents: string, isBack: boolean) {
 
   // WHY: the URL changes only now, after the morph, so relative addresses resolve against the new page.
   if (!isBack) {
-    pushEntry(url)
+    history.pushState({}, "", url)
   }
-  markShown()
 
   notifyNav(getFullSlug(window))
   delete announcer.dataset.persist
 }
 
-function loadWithoutRouter(url: URL, isBack: boolean) {
-  stopLoading()
-  if (isBack) {
-    window.location.reload()
-  } else {
-    window.location.assign(url)
-  }
-}
-
-async function navigate(url: URL, isBack: boolean = false) {
-  cancelNavigation()
-  const current = (navigation = new AbortController())
-  const request: typeof fetch = (target, init) => {
-    const limit = setTimeout(() => current.abort(), responseLimitMs)
-    return fetch(target, { ...init, signal: current.signal }).finally(() => clearTimeout(limit))
-  }
-  startLoading()
-  try {
-    const page = await downloadPage(url, request)
-    if (current !== navigation) return
-    if (page) {
-      await showPage(page.url, page.contents, isBack)
-    } else {
-      loadWithoutRouter(url, isBack)
-    }
-  } catch (e) {
-    if (current !== navigation) return
-    console.error(e)
-    // WHY: fetch also fails on a redirect to another site, which only the browser itself can follow
-    const isReachable = await request(url, { redirect: "manual" }).then(
-      () => true,
-      () => false,
-    )
-    if (current !== navigation) return
-    if (isReachable) {
-      loadWithoutRouter(url, isBack)
-    } else {
-      stayOnShownPage()
-    }
-  }
-}
-
+const navigate = createNavigate({ startLoading, stopLoading, showPage, showFailure, leave })
 window.spaNavigate = navigate
 
 function createRouter() {
@@ -224,27 +148,20 @@ function createRouter() {
       event.preventDefault()
 
       if (isSamePage(url) && url.hash) {
-        cancelNavigation()
         const el = document.getElementById(decodeURIComponent(url.hash.substring(1)))
         el?.scrollIntoView()
-        pushEntry(url)
-        markShown()
+        history.pushState({}, "", url)
         return
       }
 
       navigate(url, false)
     })
 
-    window.addEventListener("popstate", () => {
-      const url = new URL(window.location.toString())
-      if (isSamePage(url)) {
-        cancelNavigation()
-        markShown()
-        return
-      }
-
-      shownScroll ??= window.scrollY
-      navigate(url, true)
+    window.addEventListener("popstate", (event) => {
+      const { url } = getOpts(event) ?? {}
+      if (window.location.hash && window.location.pathname === url?.pathname) return
+      navigate(new URL(window.location.toString()), true)
+      return
     })
   }
 
@@ -264,7 +181,6 @@ function createRouter() {
   })()
 }
 
-markShown()
 createRouter()
 notifyNav(getFullSlug(window))
 
