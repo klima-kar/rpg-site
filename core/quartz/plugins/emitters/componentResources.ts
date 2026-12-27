@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { FullSlug, joinSegments } from "../../util/path"
 import { QuartzEmitterPlugin } from "../types"
 
@@ -5,6 +6,10 @@ import { QuartzEmitterPlugin } from "../types"
 import spaRouterScript from "../../components/scripts/spa.inline"
 // @ts-ignore
 import popoverScript from "../../components/scripts/popover.inline"
+// @ts-ignore
+import graphLoader from "../../components/scripts/graphLoader.inline"
+// @ts-ignore
+import graphRenderer from "../../components/scripts/graph.lazy"
 import styles from "../../styles/custom.scss"
 import popoverStyle from "../../components/styles/popover.scss"
 import { BuildCtx } from "../../util/ctx"
@@ -69,8 +74,10 @@ async function joinScripts(scripts: string[]): Promise<string> {
   const script = scripts.map((script) => `(function () {${script}})();`).join("\n")
 
   // minify with esbuild
+  const graphHash = createHash("sha256").update(graphRenderer).digest("hex").slice(0, 8)
   const res = await transpile(script, {
     minify: true,
+    define: { GRAPH_RENDERER: JSON.stringify(`./graph.js?v=${graphHash}`) },
   })
 
   return res.code
@@ -367,6 +374,15 @@ export const ComponentResources: QuartzEmitterPlugin = () => {
         ext: ".js",
         content: postscript,
       })
+
+      if (componentResources.afterDOMLoaded.includes(graphLoader)) {
+        yield write({
+          ctx,
+          slug: "graph" as FullSlug,
+          ext: ".js",
+          content: graphRenderer,
+        })
+      }
     },
     async *partialEmit() {},
   }

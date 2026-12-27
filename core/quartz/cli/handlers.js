@@ -266,12 +266,12 @@ export async function handleBuild(argv) {
       {
         name: "inline-script-loader",
         setup(build) {
-          build.onLoad({ filter: /\.inline\.(ts|js)$/ }, async (args) => {
+          build.onLoad({ filter: /\.(inline|lazy)\.(ts|js)$/ }, async (args) => {
             let text = await promises.readFile(args.path, "utf8")
 
-            // remove default exports that we manually inserted
-            text = text.replace("export default", "")
-            text = text.replace("export", "")
+            if (!/\.lazy\./.test(args.path)) {
+              text = text.replace("export default", "").replace("export", "")
+            }
 
             const sourcefile = path.relative(path.resolve("."), args.path)
             const resolveDir = path.dirname(sourcefile)

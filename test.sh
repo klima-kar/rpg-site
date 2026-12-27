@@ -44,6 +44,11 @@ sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article
 grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
 ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
 
+echo "== the graph's renderer is a file of its own, addressed by its content"
+graph_hash=$(sha256sum "$tmp/public/graph.js" | cut -c1-8)
+grep -qF "graph.js?v=$graph_hash" "$tmp/public/postscript.js" || fail "postscript.js does not load this graph.js"
+(($(stat -c %s "$tmp/public/postscript.js") < 250000)) || fail "postscript.js holds the graph's renderer again"
+
 echo "== the repo's own contracts (layers, wiki.yml's callers, secrets)"
 RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
 
@@ -63,6 +68,7 @@ grep -qF '>Read the recap →<' "$tmp/override/index.html" || fail "index.html: 
 
 echo "== the card counter and yes/no metadata are in the wiki's language"
 cp -r "$wiki" "$tmp/words-wiki"
+sed -i '/Component.Graph()/d' "$tmp/words-wiki/quartz.layout.ts"
 printf -- '---\ncatalog: true\nalive: true\nretired: false\n---\n' >"$tmp/words-wiki/content/02-People/Everyone.md"
 for words in 'en|{shown} of {total}|Yes|No' 'pl|{shown} z {total}|Tak|Nie'; do
     IFS='|' read -r language counter yes no <<<"$words"
@@ -72,6 +78,9 @@ for words in 'en|{shown} of {total}|Yes|No' 'pl|{shown} z {total}|Tak|Nie'; do
         grep -qF -- "$want" "$tmp/words-$language/02-People/Everyone.html" || fail "Everyone.html ($language): no $want"
     done
 done
+
+echo "== a wiki without the graph gets no renderer"
+[[ -s $tmp/words-en/postscript.js && ! -e $tmp/words-en/graph.js ]] || fail "graph.js in a wiki without the graph"
 
 echo "== the theme's icon.svg is drawn in the link-preview images"
 icon_centre=$(cd "$tree" && node -e '

@@ -1,3 +1,5 @@
+import type { SimpleSlug } from "../../util/path"
+
 export function registerEscapeHandler(outsideContainer: HTMLElement | null, cb: () => void) {
   if (!outsideContainer) return
   function click(this: HTMLElement, e: HTMLElementEventMap["click"]) {
@@ -17,6 +19,17 @@ export function registerEscapeHandler(outsideContainer: HTMLElement | null, cb: 
   window.addCleanup(() => outsideContainer?.removeEventListener("click", click))
   document.addEventListener("keydown", esc)
   window.addCleanup(() => document.removeEventListener("keydown", esc))
+}
+
+const visitedKey = "graph-visited"
+export function getVisited(): Set<SimpleSlug> {
+  return new Set(JSON.parse(localStorage.getItem(visitedKey) ?? "[]"))
+}
+
+export function addToVisited(slug: SimpleSlug) {
+  const visited = getVisited()
+  visited.add(slug)
+  localStorage.setItem(visitedKey, JSON.stringify([...visited]))
 }
 
 export function removeAllChildren(node: HTMLElement) {
