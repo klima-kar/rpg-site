@@ -10,7 +10,7 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / ".github" / "scripts" / "checks.py"
 JOBS = ["test", "wiki", "wiki-version", "wiki-list", "wikis", "checks"]
-PR_ONLY = "push=wiki,wiki-version,wikis"
+PR_ONLY = "push=wiki,wiki-version"
 
 
 def needs(**results: str) -> dict[str, dict]:
@@ -18,7 +18,7 @@ def needs(**results: str) -> dict[str, dict]:
 
 
 ALL_PASSED = needs(test="success", wiki="success", wiki_version="success", wiki_list="success", wikis="success")
-PUSH_RUN = needs(test="success", wiki="skipped", wiki_version="skipped", wiki_list="success", wikis="skipped")
+PUSH_RUN = needs(test="success", wiki="skipped", wiki_version="skipped", wiki_list="success", wikis="success")
 
 
 class ChecksGate(unittest.TestCase):

@@ -98,7 +98,6 @@ jobs:
           jq -r '.[] | "\(.name): \(.repository)@\(.ref)"' <<<"$wikis"
 
   wikis:
-    if: github.event_name == 'pull_request'
     needs: wiki-list
     name: wikis (${{ matrix.wiki.name }})
     runs-on: ubuntu-latest
@@ -111,19 +110,22 @@ jobs:
       WIKI_NAME: ${{ matrix.wiki.name }}
       EXTRA_FILES: ${{ matrix.wiki.extra-files }}
     steps:
-      - name: Checkout this pull request
+      - name: Checkout rpg-site
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           path: pr
           persist-credentials: false
 
-      - name: Checkout the base branch
-        # WHY: the event's base.sha can lag behind main; the merge commit's first parent is the base this job builds
-        run: git -C pr worktree add --detach ../base HEAD^1
+      - name: Checkout main
+        env:
+          # WHY: the event's base.sha can lag behind main; the merge commit's first parent is the base this job builds
+          MAIN: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
+        run: git -C pr worktree add --detach ../base "$MAIN"
 
       - name: Can this pull request change a built wiki?
         id: changes
+        if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           no_effect='^(tests/|theme/|test\.sh$|compose\.dev\.yml$|t3\.json$|\.gitignore$|[^/]*\.md$|\.github/(dependabot\.yml|docs-budget\.json|comment-policy\.json)$)'
@@ -135,7 +137,7 @@ jobs:
           fi
 
       - name: Checkout the wiki
-        if: steps.changes.outputs.build == 'true'
+        if: github.event_name == 'push' || steps.changes.outputs.build == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ matrix.wiki.repository }}
@@ -145,15 +147,58 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.changes.outputs.build == 'true'
+        id: node
+        if: github.event_name == 'push' || steps.changes.outputs.build == 'true'
         with:
           node-version: 22
+
+      - name: Restore the dependencies and images of main's last build
+        id: kept
+        if: github.event_name == 'push' || steps.changes.outputs.build == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/tree/.rpg-site-tree
+            ${{ runner.temp }}/tree/node_modules
+          key: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('base/core/package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('base/core/package-lock.json') }}-
+
+      - name: Build main and keep its dependencies and images for pull requests
+        id: keep
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          images=$RUNNER_TEMP/tree/node_modules/.rpg-site-images
+          kept_images() { [[ ! -d $images ]] || ls "$images"; }
+          kept_images >"$RUNNER_TEMP/images-before"
+          base/build.sh wiki --tree "$RUNNER_TEMP/tree" --out "$RUNNER_TEMP/public" --ignore-site-code
+          kept_images >"$RUNNER_TEMP/images-after"
+          if ! cmp "$RUNNER_TEMP/images-before" "$RUNNER_TEMP/images-after"; then
+            echo "save=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Save main's dependencies and images
+        if: steps.keep.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/tree/.rpg-site-tree
+            ${{ runner.temp }}/tree/node_modules
+          key: ${{ steps.kept.outputs.cache-primary-key }}
 
       - name: Build the wiki with the base branch and with this pull request
         id: build
         if: steps.changes.outputs.build == 'true'
         run: |
           set -euo pipefail
+          if [[ -d $RUNNER_TEMP/tree ]]; then
+            cp -al "$RUNNER_TEMP/tree" "$RUNNER_TEMP/tree-base"
+            mapfile -t image_code < <(git -C pr grep -l keptImage -- core shared)
+            if ! git -C pr diff --quiet HEAD^1 HEAD -- "${image_code[@]}"; then
+              echo "this pull request changes how images are made: it makes all of them again"
+              rm -rf "$RUNNER_TEMP/tree/node_modules/.rpg-site-images"
+            fi
+          fi
           base_pid=""
           if [[ -x base/build.sh ]]; then
             base/build.sh wiki --tree "$RUNNER_TEMP/tree-base" --out "$RUNNER_TEMP/before" --ignore-site-code --no-check \
@@ -243,4 +288,4 @@ jobs:
           yq -o=json '.jobs | keys' .github/workflows/platform.yml >"$RUNNER_TEMP/jobs.json"
           printenv NEEDS >"$RUNNER_TEMP/needs.json"
           .github/scripts/checks.py --jobs "$RUNNER_TEMP/jobs.json" --needs "$RUNNER_TEMP/needs.json" \
-            --event "$EVENT" --self "$GITHUB_JOB" --allow-skip push=wiki,wiki-version,wikis
+            --event "$EVENT" --self "$GITHUB_JOB" --allow-skip push=wiki,wiki-version
