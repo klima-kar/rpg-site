@@ -68,44 +68,15 @@ jobs:
             exit 1
           fi
 
-  wiki-list:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      wikis: ${{ steps.list.outputs.wikis }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: .github
-          persist-credentials: false
-
-      - name: The public wikis built against every pull request
-        id: list
-        run: |
-          set -euo pipefail
-          wikis=$(jq -ec '
-            if type == "array" and length > 0
-              and all(.[]; type == "object"
-                and (keys - ["name", "repository", "ref", "extra-files"] | length == 0)
-                and (.name | type == "string" and test("^[A-Za-z0-9_.-]+$"))
-                and (.repository | type == "string" and test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))
-                and (.ref | type == "string" and length > 0)
-                and ((."extra-files" // "") | type == "string"))
-              and (map(.name) | length == (unique | length))
-            then . else error("expected a non-empty list of {name, repository, ref, extra-files?} with unique names") end
-          ' .github/wikis.json)
-          echo "wikis=$wikis" >>"$GITHUB_OUTPUT"
-          jq -r '.[] | "\(.name): \(.repository)@\(.ref)"' <<<"$wikis"
-
   wikis:
-    needs: wiki-list
     name: wikis (${{ matrix.wiki.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        wiki: ${{ fromJSON(needs.wiki-list.outputs.wikis) }}
+        wiki:
+          - { name: OotD, repository: klima-kar/OotD, ref: master, extra-files: battle.html }
     env:
       WIKI_NAME: ${{ matrix.wiki.name }}
       EXTRA_FILES: ${{ matrix.wiki.extra-files }}
@@ -279,7 +250,7 @@ jobs:
 
   checks:
     if: always()
-    needs: [test, wiki, wiki-version, wiki-list, wikis]
+    needs: [test, wiki, wiki-version, wikis]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
