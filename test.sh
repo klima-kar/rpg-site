@@ -336,7 +336,8 @@ part_refusals() {
     node_modules/.bin/tsx --test "${tests[@]}"
 }
 
-PARTS=(site pages history images refusals)
+PARTS=(pages site history refusals images)
+shard=${1:-1/1}
 
 run_part() {
     trap stop_watcher EXIT
@@ -363,13 +364,16 @@ installed=$(realpath "$tree")
 trees=$(mktemp -d "$installed.parts.XXXXXX")
 # WHY: with job control each part is a process group, which stop_parts can kill together with its builds
 set -m
-for part in "${PARTS[@]}"; do
+for i in "${!PARTS[@]}"; do
+    ((i % ${shard#*/} == ${shard%/*} - 1)) || continue
+    part=${PARTS[i]}
     (run_part "$part") >"$tmp/$part.log" 2>&1 &
     pids[$part]=$!
 done
 set +m
+((${#pids[@]} > 0)) || fail "no tests in shard $shard"
 failed=()
-for part in "${PARTS[@]}"; do
+for part in "${!pids[@]}"; do
     wait "${pids[$part]}" || failed+=("$part")
     echo "=== $part"
     cat "$tmp/$part.log"
