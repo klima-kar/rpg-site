@@ -47,7 +47,7 @@
     "d3": "^7.9.2",
     "esbuild-sass-plugin": "^3.7.0",
     "github-slugger": "^2.0.0",
-    "globby": "^16.2.4",
+    "globby": "^17.0.0",
     "gray-matter": "^4.0.3",
     "hast-util-to-html": "^9.0.7",
     "hast-util-to-jsx-runtime": "^2.3.7",
