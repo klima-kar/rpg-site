@@ -5,6 +5,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tree=${RPG_SITE_TREE:-$ROOT/.work/tree}
 tmp=$(mktemp -d)
 trees=""
+declare -A pids=()
 watcher=""
 stop_watcher() {
     [[ -n $watcher ]] || return 0
@@ -13,9 +14,10 @@ stop_watcher() {
     watcher=""
 }
 stop_parts() {
-    local running
-    running=$(jobs -p)
-    [[ -z $running ]] || kill $running 2>/dev/null || true
+    local pid
+    for pid in "${pids[@]}"; do
+        kill -- "-$pid" 2>/dev/null || true
+    done
     wait
     rm -rf "$tmp" ${trees:+"$trees"}
 }
@@ -359,11 +361,13 @@ echo "== install the build tree"
 
 installed=$(realpath "$tree")
 trees=$(mktemp -d "$installed.parts.XXXXXX")
-declare -A pids
+# WHY: with job control each part is a process group, which stop_parts can kill together with its builds
+set -m
 for part in "${PARTS[@]}"; do
     (run_part "$part") >"$tmp/$part.log" 2>&1 &
     pids[$part]=$!
 done
+set +m
 failed=()
 for part in "${PARTS[@]}"; do
     wait "${pids[$part]}" || failed+=("$part")
