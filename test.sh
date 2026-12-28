@@ -199,7 +199,7 @@ wait_for_log() {
         ! grep -qF "$1" "$tmp/watch.log" || return 0
         kill -0 "$watcher" 2>/dev/null || break
         # WHY: Quartz does not say when it starts watching, and never reports a page written before that
-        [[ -z ${2:-} ]] || ((try % 20)) || touch "$2"
+        [[ -z ${2:-} ]] || ((try % 20)) || touch "${@:2}"
         sleep 0.5
     done
     fail "no \"$1\" from the watching build: $(tail -5 "$tmp/watch.log")"
@@ -213,12 +213,13 @@ expect_links() {
 }
 wait_for_log 'Done processing'
 expect_links Map Old-Town/Port atlas/pier
-echo 'Hidden.' >"$tmp/alias-wiki/content/03-Locations/Ignored.md"
+ignored=$tmp/alias-wiki/content/03-Locations/Ignored.md
+echo 'Hidden.' >"$ignored"
 inn=$tmp/alias-wiki/content/03-Locations/Inn.md
 echo '[[Inn]] [[Port]] [[pier]]' >"$inn"
-wait_for_log 'Done rebuilding' "$inn"
-expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
+wait_for_log 'Done rebuilding' "$ignored" "$inn"
 [[ ! -e $tmp/alias/03-Locations/Ignored.html ]] || fail "Ignored.html: a rebuild published a note that the wiki's .gitignore excludes"
+expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
 stop_watcher
 
 echo "== every smaller copy a page names in srcset exists, also for a transcluded note and a file name with a comma"
