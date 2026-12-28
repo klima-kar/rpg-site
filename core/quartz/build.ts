@@ -127,7 +127,7 @@ async function startWatching(
     })
   }
 
-  const gitIgnoredMatcher = await isGitIgnored()
+  const gitIgnoredMatcher = await isGitIgnored({ cwd: argv.directory })
   const buildData: BuildData = {
     ctx,
     mut,

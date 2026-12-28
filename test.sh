@@ -186,8 +186,9 @@ commit 2024-05-05T12:00:00Z commit -qm crane
 "$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
 expect_date 'Żuraw-[1]' 2024-05-05
 
-echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page"
+echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page, which skips ignored notes"
 cp -r "$wiki" "$tmp/alias-wiki"
+echo 'Ignored.md' >"$tmp/alias-wiki/content/.gitignore"
 printf -- '---\naliases: [Old Town/Port]\npermalink: atlas/pier\n---\nA quay.\n' >"$tmp/alias-wiki/content/03-Locations/Quay.md"
 echo '[[Port]] [[pier]]' >"$tmp/alias-wiki/content/03-Locations/Map.md"
 "$ROOT/build.sh" "$tmp/alias-wiki" --tree "$tree" --no-check --out "$tmp/alias" -- --concurrency 2 --watch >"$tmp/watch.log" 2>&1 &
@@ -198,7 +199,7 @@ wait_for_log() {
         ! grep -qF "$1" "$tmp/watch.log" || return 0
         kill -0 "$watcher" 2>/dev/null || break
         # WHY: Quartz does not say when it starts watching, and never reports a page written before that
-        [[ -z ${2:-} ]] || ((try % 20)) || touch "$2"
+        [[ -z ${2:-} ]] || ((try % 20)) || touch "${@:2}"
         sleep 0.5
     done
     fail "no \"$1\" from the watching build: $(tail -5 "$tmp/watch.log")"
@@ -212,9 +213,12 @@ expect_links() {
 }
 wait_for_log 'Done processing'
 expect_links Map Old-Town/Port atlas/pier
+ignored=$tmp/alias-wiki/content/03-Locations/Ignored.md
+echo 'Hidden.' >"$ignored"
 inn=$tmp/alias-wiki/content/03-Locations/Inn.md
 echo '[[Inn]] [[Port]] [[pier]]' >"$inn"
-wait_for_log 'Done rebuilding' "$inn"
+wait_for_log 'Done rebuilding' "$ignored" "$inn"
+[[ ! -e $tmp/alias/03-Locations/Ignored.html ]] || fail "Ignored.html: a rebuild published a note that the wiki's .gitignore excludes"
 expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
 stop_watcher
 
