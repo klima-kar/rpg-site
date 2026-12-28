@@ -186,8 +186,9 @@ commit 2024-05-05T12:00:00Z commit -qm crane
 "$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
 expect_date 'Żuraw-[1]' 2024-05-05
 
-echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page"
+echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page, which skips ignored notes"
 cp -r "$wiki" "$tmp/alias-wiki"
+echo 'Ignored.md' >"$tmp/alias-wiki/content/.gitignore"
 printf -- '---\naliases: [Old Town/Port]\npermalink: atlas/pier\n---\nA quay.\n' >"$tmp/alias-wiki/content/03-Locations/Quay.md"
 echo '[[Port]] [[pier]]' >"$tmp/alias-wiki/content/03-Locations/Map.md"
 "$ROOT/build.sh" "$tmp/alias-wiki" --tree "$tree" --no-check --out "$tmp/alias" -- --concurrency 2 --watch >"$tmp/watch.log" 2>&1 &
@@ -212,10 +213,12 @@ expect_links() {
 }
 wait_for_log 'Done processing'
 expect_links Map Old-Town/Port atlas/pier
+echo 'Hidden.' >"$tmp/alias-wiki/content/03-Locations/Ignored.md"
 inn=$tmp/alias-wiki/content/03-Locations/Inn.md
 echo '[[Inn]] [[Port]] [[pier]]' >"$inn"
 wait_for_log 'Done rebuilding' "$inn"
 expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
+[[ ! -e $tmp/alias/03-Locations/Ignored.html ]] || fail "Ignored.html: a rebuild published a note that the wiki's .gitignore excludes"
 stop_watcher
 
 echo "== every smaller copy a page names in srcset exists, also for a transcluded note and a file name with a comma"
