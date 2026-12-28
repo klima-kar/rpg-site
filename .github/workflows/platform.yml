@@ -152,6 +152,17 @@ jobs:
         with:
           node-version: 22
 
+      - name: Hash the code that installs the dependencies and makes the images
+        id: code
+        if: github.event_name == 'push' || steps.changes.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          for side in base pr; do
+            hash=$(cd "$side" && { printf '%s\n' build.sh core/package.json core/package-lock.json
+              git grep -l keptImage -- core shared; } | xargs git ls-files -s -- | sha256sum | cut -c1-16)
+            echo "$side=$hash" | tee -a "$GITHUB_OUTPUT"
+          done
+
       - name: Restore the dependencies and images of main's last build
         id: kept
         if: github.event_name == 'push' || steps.changes.outputs.build == 'true'
@@ -160,8 +171,8 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
-          key: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('base/core/package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('base/core/package-lock.json') }}-
+          key: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ steps.code.outputs.base }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ steps.code.outputs.base }}-
 
       - name: Build main and keep its dependencies and images for pull requests
         id: keep
@@ -189,15 +200,13 @@ jobs:
       - name: Build the wiki with the base branch and with this pull request
         id: build
         if: steps.changes.outputs.build == 'true'
+        env:
+          SAME_CODE: ${{ steps.code.outputs.pr == steps.code.outputs.base }}
         run: |
           set -euo pipefail
           if [[ -d $RUNNER_TEMP/tree ]]; then
-            cp -al "$RUNNER_TEMP/tree" "$RUNNER_TEMP/tree-base"
-            mapfile -t image_code < <(git -C pr grep -l keptImage -- core shared)
-            if ! git -C pr diff --quiet HEAD^1 HEAD -- "${image_code[@]}"; then
-              echo "this pull request changes how images are made: it makes all of them again"
-              rm -rf "$RUNNER_TEMP/tree/node_modules/.rpg-site-images"
-            fi
+            mv "$RUNNER_TEMP/tree" "$RUNNER_TEMP/tree-base"
+            [[ $SAME_CODE == false ]] || cp -al "$RUNNER_TEMP/tree-base" "$RUNNER_TEMP/tree"
           fi
           base_pid=""
           if [[ -x base/build.sh ]]; then
