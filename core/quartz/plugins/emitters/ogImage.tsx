@@ -22,7 +22,7 @@ import { BuildCtx } from "../../util/ctx"
 import { QuartzPluginData } from "../vfile"
 import fs from "node:fs/promises"
 import { randomUUID } from "node:crypto"
-import { cloneElement, VNode } from "preact"
+import { cloneElement, isValidElement, VNode } from "preact"
 import { styleText } from "util"
 
 const defaultOptions: SocialImageOptions = {
@@ -36,14 +36,16 @@ const defaultOptions: SocialImageOptions = {
 // WHY: sharp and all file access share libuv's four threads, so more images at once hold up the asset copies.
 const CONCURRENCY = 4
 
-// WHY: preact elements have `constructor: undefined`
+// WHY: a preact element's own `constructor` is a symbol that marks it, not a class
 const isData = (value: unknown) =>
-  [String, Number, Boolean, Array, Object, undefined].includes(Object(value).constructor)
+  isValidElement(value) ||
+  [String, Number, Boolean, Array, Object].includes(Object(value).constructor)
 
 function describeElement(element: VNode): string {
   return JSON.stringify(element, (field, value) => {
-    // WHY: preact numbers its elements in __v, so that field differs between equal images
-    if (field === "__v") return undefined
+    // WHY: preact numbers its elements in __v, so that field differs between equal images, and
+    // marks them in `constructor` with a symbol, which JSON has no text for
+    if (field === "__v" || field === "constructor") return undefined
     // WHY: JSON cannot tell what a component or an ArrayBuffer draws, so such an image is never reused
     return isData(value) ? value : randomUUID()
   })
