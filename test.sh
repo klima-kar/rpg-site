@@ -208,7 +208,7 @@ part_history() {
             ! grep -qF "$1" "$tmp/watch.log" || return 0
             kill -0 "$watcher" 2>/dev/null || break
             # WHY: Quartz does not say when it starts watching, and never reports a page written before that
-            [[ -z ${2:-} ]] || ((try % 20)) || touch "${@:2}"
+            [[ -z ${2:-} ]] || ((try % 4)) || grep -qF 'Detected change' "$tmp/watch.log" || touch "${@:2}"
             sleep 0.5
         done
         fail "no \"$1\" from the watching build: $(tail -5 "$tmp/watch.log")"
@@ -340,7 +340,8 @@ PARTS=(pages site history refusals images)
 shard=${1:-1/1}
 
 run_part() {
-    trap stop_watcher EXIT
+    SECONDS=0
+    trap 'stop_watcher; echo "($part: $SECONDS s)"' EXIT
     tmp=$tmp/$1 tree=$trees/$1
     mkdir "$tmp"
     cp -r "$wiki" "$tmp/wiki"
@@ -350,6 +351,10 @@ run_part() {
     cp -al "$installed/." "$tree/"
     "part_$1"
 }
+
+[[ $# -le 1 && $shard =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] || for part in "$@"; do
+    [[ " ${PARTS[*]} " == *" $part "* ]] || fail "usage: test.sh [SHARD/SHARDS | PART...], parts: ${PARTS[*]}"
+done
 
 echo "== the checks gate of platform.yml"
 python3 "$ROOT/tests/checks_test.py"
@@ -365,8 +370,12 @@ trees=$(mktemp -d "$installed.parts.XXXXXX")
 # WHY: with job control each part is a process group, which stop_parts can kill together with its builds
 set -m
 for i in "${!PARTS[@]}"; do
-    ((i % ${shard#*/} == ${shard%/*} - 1)) || continue
     part=${PARTS[i]}
+    if [[ $shard == */* ]]; then
+        ((i % ${shard#*/} == ${shard%/*} - 1)) || continue
+    else
+        [[ " $* " == *" $part "* ]] || continue
+    fi
     (run_part "$part") >"$tmp/$part.log" 2>&1 &
     pids[$part]=$!
 done
