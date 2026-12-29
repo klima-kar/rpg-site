@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / ".github" / "scripts" / "checks.py"
-JOBS = ["test", "wiki", "wiki-version", "wiki-list", "wikis", "checks"]
+JOBS = ["test", "wiki", "wiki-version", "wikis", "checks"]
 PR_ONLY = "push=wiki,wiki-version"
 
 
@@ -17,8 +17,8 @@ def needs(**results: str) -> dict[str, dict]:
     return {job.replace("_", "-"): {"result": result, "outputs": {}} for job, result in results.items()}
 
 
-ALL_PASSED = needs(test="success", wiki="success", wiki_version="success", wiki_list="success", wikis="success")
-PUSH_RUN = needs(test="success", wiki="skipped", wiki_version="skipped", wiki_list="success", wikis="success")
+ALL_PASSED = needs(test="success", wiki="success", wiki_version="success", wikis="success")
+PUSH_RUN = needs(test="success", wiki="skipped", wiki_version="skipped", wikis="success")
 
 
 class ChecksGate(unittest.TestCase):
@@ -54,9 +54,9 @@ class ChecksGate(unittest.TestCase):
         self.assert_fails(proc, "wiki: failure")
         self.assert_fails(proc, "wiki-version: skipped, but skipping it is not allowed on pull_request")
 
-    def test_wiki_list_skipped_on_push(self):
-        proc = self.run_gate({**PUSH_RUN, **needs(wiki_list="skipped")}, "push")
-        self.assert_fails(proc, "wiki-list: skipped, but skipping it is not allowed on push")
+    def test_wikis_skipped_on_push(self):
+        proc = self.run_gate({**PUSH_RUN, **needs(wikis="skipped")}, "push")
+        self.assert_fails(proc, "wikis: skipped, but skipping it is not allowed on push")
 
     def test_cancelled(self):
         self.assert_fails(self.run_gate({**PUSH_RUN, **needs(test="cancelled")}, "push"), "test: cancelled")
