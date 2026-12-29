@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tree=${RPG_SITE_TREE:-$ROOT/.work/tree}
 tmp=$(mktemp -d)
+trees=""
+declare -A pids=()
 watcher=""
 stop_watcher() {
     [[ -n $watcher ]] || return 0
@@ -11,228 +13,237 @@ stop_watcher() {
     wait "$watcher" 2>/dev/null || true
     watcher=""
 }
-trap 'stop_watcher; rm -rf "$tmp"' EXIT
+stop_parts() {
+    local pid
+    for pid in "${pids[@]}"; do
+        kill -- "-$pid" 2>/dev/null || true
+    done
+    wait
+    rm -rf "$tmp" ${trees:+"$trees"}
+}
+trap stop_parts EXIT
 
 fail() {
     echo "test.sh: FAIL: $*" >&2
     exit 1
 }
 
-echo "== the checks gate of platform.yml"
-python3 "$ROOT/tests/checks_test.py"
-
-wiki=$tmp/wiki
-"$ROOT/tests/starter-wiki.sh" "$wiki"
-
-echo "== the starter theme builds the synthetic wiki"
-"$ROOT/build.sh" "$wiki" --tree "$tree" --out "$tmp/public"
-for page in index.html "01-Sessions/Session-1---The-Road.html" 02-People/Party/Ana.html 03-Locations/Harbor.html \
-    static/contentIndex.json static/searchText.json sitemap.xml; do
-    [[ -s $tmp/public/$page ]] || fail "$page was not built"
-done
-grep -qF '&amp;display=swap" media="print" fetchpriority="high" data-persist="true" ONLOAD="' "$tmp/public/index.html" ||
-    fail "index.html: Google Fonts' stylesheet blocks the first paint"
-grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site title"
-grep -q 'class="rpg-card-title">Ana<' "$tmp/public/index.html" || fail "index.html: the home page lists no party card for Ana"
-grep -q 'href="../02-People/Party/Ana"' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "wikilink to Ana not resolved"
-grep -q 'class="callout quote rpg-voice' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "no QuoteBubbles speech bubble"
-observatory=$tmp/public/03-Locations/Observatory.html
-[[ -s $observatory ]] || fail "03-Locations/Observatory.html was not built"
-grep -qF 'The tide follows <span class="katex"><span class="katex-html"' "$observatory" ||
-    fail "Observatory.html: the inline formula was not rendered by KaTeX"
-grep -qF '<span class="katex-display"><span class="katex"><span class="katex-html"' "$observatory" ||
-    fail "Observatory.html: the block formula was not rendered by KaTeX"
-sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article"
-grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
-! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
-grep -qF '/katex.min.css" media="print" fetchpriority="high" ONLOAD="' "$tmp/observatory-article" ||
-    fail "Observatory.html: the article does not carry a non-blocking stylesheet of its formulas (popovers and SPA navigation need it there)"
-! grep -qF 'cdn.jsdelivr.net' "$tmp/public/03-Locations/Harbor.html" || fail "Harbor.html: a page without formulas loads KaTeX"
-
-theatre=$tmp/public/03-Locations/Theatre.html
-for lazy in image.webm wikilink.webm song.mp3 programme.pdf youtube.com/embed/aaaaaaaaaaa raw.webm; do
-    grep -oE '<(video|audio|iframe)[^>]*>' "$theatre" | grep -F "$lazy" | grep -qF 'loading="lazy"' ||
-        fail "Theatre.html: $lazy is fetched before the reader comes near it"
-done
-grep -qE '<video[^>]* loading="lazy"[^>]*><source[^>]*source\.webm' "$theatre" || fail "Theatre.html: a <video> with <source> is not lazy"
-for own in eager.webm background.mp3; do
-    grep -oE '<(video|audio)[^>]*>' "$theatre" | grep -F "$own" | grep -qvF 'loading=' ||
-        fail "Theatre.html: $own should load the way its author wrote it"
-done
-
-echo "== the graph's renderer is a file of its own, addressed by its content"
-graph_hash=$(sha256sum "$tmp/public/graph.js" | cut -c1-8)
-grep -qF "graph.js?v=$graph_hash" "$tmp/public/postscript.js" || fail "postscript.js does not load this graph.js"
-(($(stat -c %s "$tmp/public/postscript.js") < 250000)) || fail "postscript.js holds the graph's renderer again"
-
-echo "== the repo's own contracts (layers, wiki.yml's callers, secrets)"
-RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
-
 edit_site_json() {
     python3 -c 'import json, sys; path = sys.argv[1]; site = json.load(open(path)); site.update(json.loads(sys.argv[2])); open(path, "w").write(json.dumps(site, ensure_ascii=False, indent=2) + "\n")' "$@"
 }
 
-echo "== the text of the notes is in searchText.json, one note per line, and not in contentIndex.json"
-grep -q '^\["03-Locations/Observatory",".*The tide follows' "$tmp/public/static/searchText.json" ||
-    fail "searchText.json: no line with the text of Observatory"
-grep -qF '"03-Locations/Observatory":{' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json: no Observatory"
-! grep -qF 'The tide follows' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json holds the text of a note"
-
-echo "== interface strings come from i18n/<language>.yaml, site.json's strings override single keys"
-grep -qF '>Latest session<' "$tmp/public/index.html" || fail "index.html: no string from i18n/en.yaml"
-cp -r "$wiki" "$tmp/override-wiki"
-edit_site_json "$tmp/override-wiki/site.json" '{"strings": {"latest_session": "Newest chapter"}}'
-mkdir -p "$tmp/override-wiki/quartz/static"
-cp "$ROOT/tests/icon.svg" "$tmp/override-wiki/quartz/static/icon.svg"
-"$ROOT/build.sh" "$tmp/override-wiki" --tree "$tree" --no-check --out "$tmp/override" >/dev/null
-grep -qF '>Newest chapter<' "$tmp/override/index.html" || fail "index.html: the override from site.json is not used"
-grep -qF '>Read the recap →<' "$tmp/override/index.html" || fail "index.html: an override hid the other strings"
-
-echo "== the card counter, yes/no metadata and the failed-navigation message are in the wiki's language"
-cp -r "$wiki" "$tmp/words-wiki"
-sed -i '/Component.Graph()/d' "$tmp/words-wiki/quartz.layout.ts"
-printf -- '---\ncatalog: true\nalive: true\nretired: false\n---\n' >"$tmp/words-wiki/content/02-People/Everyone.md"
-for words in 'en|{shown} of {total}|Yes|No|No connection,' 'pl|{shown} z {total}|Tak|Nie|Brak połączenia,'; do
-    IFS='|' read -r language counter yes no failed <<<"$words"
-    edit_site_json "$tmp/words-wiki/site.json" "{\"language\": \"$language\"}"
-    "$ROOT/build.sh" "$tmp/words-wiki" --tree "$tree" --no-check --out "$tmp/words-$language" >/dev/null
-    for want in "data-format=\"$counter\"" "class=\"field-value\">$yes<" "class=\"field-value\">$no<" \
-        "class=\"navigation-failed\" role=\"alert\" hidden>$failed"; do
-        grep -qF -- "$want" "$tmp/words-$language/02-People/Everyone.html" || fail "Everyone.html ($language): no $want"
+part_site() {
+    echo "== the starter theme builds the synthetic wiki"
+    "$ROOT/build.sh" "$wiki" --tree "$tree" --out "$tmp/public"
+    for page in index.html "01-Sessions/Session-1---The-Road.html" 02-People/Party/Ana.html 03-Locations/Harbor.html \
+        static/contentIndex.json static/searchText.json sitemap.xml; do
+        [[ -s $tmp/public/$page ]] || fail "$page was not built"
     done
-done
+    grep -qF '&amp;display=swap" media="print" fetchpriority="high" data-persist="true" ONLOAD="' "$tmp/public/index.html" ||
+        fail "index.html: Google Fonts' stylesheet blocks the first paint"
+    grep -q 'Test Campaign' "$tmp/public/index.html" || fail "index.html: no site title"
+    grep -q 'class="rpg-card-title">Ana<' "$tmp/public/index.html" || fail "index.html: the home page lists no party card for Ana"
+    grep -q 'href="../02-People/Party/Ana"' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "wikilink to Ana not resolved"
+    grep -q 'class="callout quote rpg-voice' "$tmp/public/01-Sessions/Session-1---The-Road.html" || fail "no QuoteBubbles speech bubble"
+    observatory=$tmp/public/03-Locations/Observatory.html
+    [[ -s $observatory ]] || fail "03-Locations/Observatory.html was not built"
+    grep -qF 'The tide follows <span class="katex"><span class="katex-html"' "$observatory" ||
+        fail "Observatory.html: the inline formula was not rendered by KaTeX"
+    grep -qF '<span class="katex-display"><span class="katex"><span class="katex-html"' "$observatory" ||
+        fail "Observatory.html: the block formula was not rendered by KaTeX"
+    sed -n '/<article[ >]/,/<\/article>/p' "$observatory" >"$tmp/observatory-article"
+    grep -qF 'The tide follows' "$tmp/observatory-article" || fail "Observatory.html: no article text"
+    ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
+    grep -qF '/katex.min.css" media="print" fetchpriority="high" ONLOAD="' "$tmp/observatory-article" ||
+        fail "Observatory.html: the article does not carry a non-blocking stylesheet of its formulas (popovers and SPA navigation need it there)"
+    ! grep -qF 'cdn.jsdelivr.net' "$tmp/public/03-Locations/Harbor.html" || fail "Harbor.html: a page without formulas loads KaTeX"
 
-echo "== a wiki without the graph gets no renderer"
-[[ -s $tmp/words-en/postscript.js && ! -e $tmp/words-en/graph.js ]] || fail "graph.js in a wiki without the graph"
-
-echo "== the theme's icon.svg is drawn in the link-preview images"
-icon_centre=$(cd "$tree" && node -e '
-require("sharp")(process.argv[1]).extract({ left: 68, top: 68, width: 1, height: 1 }).removeAlpha().raw()
-  .toBuffer().then((pixel) => console.log(pixel.join(" ")))
-' "$tmp/override/03-Locations/Harbor-og-image.webp")
-read -r red green blue <<<"$icon_centre"
-((red > 190 && green > 130 && green < 190 && blue < 100)) ||
-    fail "Harbor-og-image.webp: the icon's centre is rgb($icon_centre), not the gold of tests/icon.svg"
-
-echo "== the link-preview image keeps its footer (date, reading time) inside the frame"
-footer_ink=$(cd "$tree" && node -e '
-require("sharp")(process.argv[1]).removeAlpha().greyscale().raw().toBuffer({ resolveWithObject: true }).then(({ data, info }) => {
-  const background = data[5 * info.width + 5]
-  let ink = 0
-  for (let y = 550; y < 600; y++)
-    for (let x = 40; x < 500; x++) if (Math.abs(data[y * info.width + x] - background) > 40) ink++
-  console.log(ink)
-})
-' "$tmp/override/03-Locations/Harbor-og-image.webp")
-((footer_ink > 500)) ||
-    fail "Harbor-og-image.webp: no date and reading time at the bottom ($footer_ink dark pixels), the layout overflows the image"
-
-echo "== a string in neither i18n/ nor site.json fails the build and names both"
-cp -r "$wiki" "$tmp/xx-wiki"
-edit_site_json "$tmp/xx-wiki/site.json" '{"language": "xx"}'
-if "$ROOT/build.sh" "$tmp/xx-wiki" --tree "$tree" --no-check --out "$tmp/xx" >"$tmp/out" 2>&1; then
-    fail "a wiki in a language without strings was built"
-fi
-grep -qE 'no interface string "[a-z_]+" for language "xx": neither rpg-site.s i18n/xx.yaml \(no such file\) nor "strings" in site.json has it' "$tmp/out" ||
-    fail "the build error does not name the string, i18n/xx.yaml and site.json: $(tail -5 "$tmp/out")"
-
-echo "== a string in site.json that is not text fails the build"
-cp -r "$wiki" "$tmp/null-wiki"
-edit_site_json "$tmp/null-wiki/site.json" '{"strings": {"latest_session": null}}'
-if "$ROOT/build.sh" "$tmp/null-wiki" --tree "$tree" --no-check --out "$tmp/null" >"$tmp/out" 2>&1; then
-    fail "a wiki with a null string in site.json was built"
-fi
-grep -qF '"strings" in site.json: interface string "latest_session" is null, not text' "$tmp/out" ||
-    fail "the build error does not name the string that is not text: $(tail -5 "$tmp/out")"
-
-echo "== a folder page built from the note named like the folder knows its own address"
-cp -r "$wiki" "$tmp/twin-wiki"
-mkdir "$tmp/twin-wiki/content/03-Locations/Cave"
-echo 'A cave.' >"$tmp/twin-wiki/content/03-Locations/Cave.md"
-echo 'A lake.' >"$tmp/twin-wiki/content/03-Locations/Cave/Lake.md"
-"$ROOT/build.sh" "$tmp/twin-wiki" --tree "$tree" --no-check --out "$tmp/twin" >/dev/null
-for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03-Locations/Cave/index"' \
-    'content="https://test.example.com/03-Locations/Cave-og-image.webp"'; do
-    grep -qF "$want" "$tmp/twin/03-Locations/Cave/index.html" || fail "03-Locations/Cave/index.html: no $want"
-done
-[[ -s $tmp/twin/03-Locations/Cave-og-image.webp ]] || fail "03-Locations/Cave-og-image.webp was not built"
-
-echo "== a page's date is its last commit's, merges aside; a file's own when it was never committed"
-cp -r "$wiki" "$tmp/git-wiki"
-commit() {
-    GIT_AUTHOR_DATE=$1 GIT_COMMITTER_DATE=$1 git -C "$tmp/git-wiki" -c user.name=test -c user.email=test@example.com "${@:2}"
-}
-git init -q -b main "$tmp/git-wiki"
-"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null 2>&1 ||
-    fail "a wiki in a repository without commits was not built"
-git -C "$tmp/git-wiki" add .
-commit 2020-01-01T12:00:00Z commit -qm all
-git -C "$tmp/git-wiki" switch -qc side
-echo 'High tide.' >>"$tmp/git-wiki/content/03-Locations/Harbor.md"
-commit 2021-02-02T12:00:00Z commit -qam harbor
-git -C "$tmp/git-wiki" switch -q main
-commit 2022-03-03T12:00:00Z merge -q --no-ff -m merge side
-echo 'New.' >"$tmp/git-wiki/content/03-Locations/Żuraw [1].md"
-touch -d 2023-04-04T12:00:00Z "$tmp/git-wiki/content/03-Locations/Żuraw [1].md"
-expect_date() {
-    grep -qF "<time datetime=\"$2T12:00:00.000Z\"" "$tmp/git/03-Locations/$1.html" || fail "$1.html: the page's date is not $2"
-}
-"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
-expect_date Observatory 2020-01-01
-expect_date Harbor 2021-02-02
-expect_date 'Żuraw-[1]' 2023-04-04
-git -C "$tmp/git-wiki" add .
-commit 2024-05-05T12:00:00Z commit -qm crane
-"$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
-expect_date 'Żuraw-[1]' 2024-05-05
-
-echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page, which skips ignored notes"
-cp -r "$wiki" "$tmp/alias-wiki"
-echo 'Ignored.md' >"$tmp/alias-wiki/content/.gitignore"
-printf -- '---\naliases: [Old Town/Port]\npermalink: atlas/pier\n---\nA quay.\n' >"$tmp/alias-wiki/content/03-Locations/Quay.md"
-echo '[[Port]] [[pier]]' >"$tmp/alias-wiki/content/03-Locations/Map.md"
-"$ROOT/build.sh" "$tmp/alias-wiki" --tree "$tree" --no-check --out "$tmp/alias" -- --concurrency 2 --watch >"$tmp/watch.log" 2>&1 &
-watcher=$!
-wait_for_log() {
-    local try
-    for try in {1..240}; do
-        ! grep -qF "$1" "$tmp/watch.log" || return 0
-        kill -0 "$watcher" 2>/dev/null || break
-        # WHY: Quartz does not say when it starts watching, and never reports a page written before that
-        [[ -z ${2:-} ]] || ((try % 20)) || touch "${@:2}"
-        sleep 0.5
+    theatre=$tmp/public/03-Locations/Theatre.html
+    for lazy in image.webm wikilink.webm song.mp3 programme.pdf youtube.com/embed/aaaaaaaaaaa raw.webm; do
+        grep -oE '<(video|audio|iframe)[^>]*>' "$theatre" | grep -F "$lazy" | grep -qF 'loading="lazy"' ||
+            fail "Theatre.html: $lazy is fetched before the reader comes near it"
     done
-    fail "no \"$1\" from the watching build: $(tail -5 "$tmp/watch.log")"
-}
-expect_links() {
-    local page=$1 want
-    shift
-    for want in "$@"; do
-        grep -qF "href=\"../$want\" class=\"internal\"" "$tmp/alias/03-Locations/$page.html" || fail "$page.html: no link to $want"
+    grep -qE '<video[^>]* loading="lazy"[^>]*><source[^>]*source\.webm' "$theatre" || fail "Theatre.html: a <video> with <source> is not lazy"
+    for own in eager.webm background.mp3; do
+        grep -oE '<(video|audio)[^>]*>' "$theatre" | grep -F "$own" | grep -qvF 'loading=' ||
+            fail "Theatre.html: $own should load the way its author wrote it"
     done
-}
-wait_for_log 'Done processing'
-expect_links Map Old-Town/Port atlas/pier
-ignored=$tmp/alias-wiki/content/03-Locations/Ignored.md
-echo 'Hidden.' >"$ignored"
-inn=$tmp/alias-wiki/content/03-Locations/Inn.md
-echo '[[Inn]] [[Port]] [[pier]]' >"$inn"
-wait_for_log 'Done rebuilding' "$ignored" "$inn"
-[[ ! -e $tmp/alias/03-Locations/Ignored.html ]] || fail "Ignored.html: a rebuild published a note that the wiki's .gitignore excludes"
-expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
-stop_watcher
 
-echo "== every smaller copy a page names in srcset exists, also for a transcluded note and a file name with a comma"
-cp -r "$wiki" "$tmp/image-wiki"
-mkdir -p "$tmp/image-wiki/content/assets"
-picture=$tmp/image-wiki/content/assets/"Zatoka, świt.webp"
-(cd "$tree" && node -e '
-require("sharp")({ create: { width: 1000, height: 600, channels: 3, background: "#a40" } }).toFile(process.argv[1])
-' "$picture")
-printf '![[assets/Zatoka, świt.webp]]\n\nA bay.\n' >"$tmp/image-wiki/content/03-Locations/Bay.md"
-printf 'We sailed.\n\n![[Bay]]\n' >"$tmp/image-wiki/content/01-Sessions/Voyage.md"
-"$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$tmp/image" >/dev/null
-python3 - "$tmp/image" 03-Locations/Bay.html 03-Locations/index.html 01-Sessions/Voyage.html <<'EOF' || fail "srcset does not match the built files"
+    echo "== the graph's renderer is a file of its own, addressed by its content"
+    graph_hash=$(sha256sum "$tmp/public/graph.js" | cut -c1-8)
+    grep -qF "graph.js?v=$graph_hash" "$tmp/public/postscript.js" || fail "postscript.js does not load this graph.js"
+    (($(stat -c %s "$tmp/public/postscript.js") < 250000)) || fail "postscript.js holds the graph's renderer again"
+
+    echo "== the repo's own contracts (layers, wiki.yml's callers, secrets)"
+    RPG_SITE_TREE=$tree node --test "$ROOT/tests/repo.test.mjs"
+
+    echo "== the text of the notes is in searchText.json, one note per line, and not in contentIndex.json"
+    grep -q '^\["03-Locations/Observatory",".*The tide follows' "$tmp/public/static/searchText.json" ||
+        fail "searchText.json: no line with the text of Observatory"
+    grep -qF '"03-Locations/Observatory":{' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json: no Observatory"
+    ! grep -qF 'The tide follows' "$tmp/public/static/contentIndex.json" || fail "contentIndex.json holds the text of a note"
+
+    echo "== interface strings come from i18n/<language>.yaml, site.json's strings override single keys"
+    grep -qF '>Latest session<' "$tmp/public/index.html" || fail "index.html: no string from i18n/en.yaml"
+    cp -r "$wiki" "$tmp/override-wiki"
+    edit_site_json "$tmp/override-wiki/site.json" '{"strings": {"latest_session": "Newest chapter"}}'
+    mkdir -p "$tmp/override-wiki/quartz/static"
+    cp "$ROOT/tests/icon.svg" "$tmp/override-wiki/quartz/static/icon.svg"
+    "$ROOT/build.sh" "$tmp/override-wiki" --tree "$tree" --no-check --out "$tmp/override" >/dev/null
+    grep -qF '>Newest chapter<' "$tmp/override/index.html" || fail "index.html: the override from site.json is not used"
+    grep -qF '>Read the recap →<' "$tmp/override/index.html" || fail "index.html: an override hid the other strings"
+
+    echo "== the theme's icon.svg is drawn in the link-preview images"
+    icon_centre=$(cd "$tree" && node -e '
+    require("sharp")(process.argv[1]).extract({ left: 68, top: 68, width: 1, height: 1 }).removeAlpha().raw()
+      .toBuffer().then((pixel) => console.log(pixel.join(" ")))
+    ' "$tmp/override/03-Locations/Harbor-og-image.webp")
+    read -r red green blue <<<"$icon_centre"
+    ((red > 190 && green > 130 && green < 190 && blue < 100)) ||
+        fail "Harbor-og-image.webp: the icon's centre is rgb($icon_centre), not the gold of tests/icon.svg"
+
+    echo "== the link-preview image keeps its footer (date, reading time) inside the frame"
+    footer_ink=$(cd "$tree" && node -e '
+    require("sharp")(process.argv[1]).removeAlpha().greyscale().raw().toBuffer({ resolveWithObject: true }).then(({ data, info }) => {
+      const background = data[5 * info.width + 5]
+      let ink = 0
+      for (let y = 550; y < 600; y++)
+        for (let x = 40; x < 500; x++) if (Math.abs(data[y * info.width + x] - background) > 40) ink++
+      console.log(ink)
+    })
+    ' "$tmp/override/03-Locations/Harbor-og-image.webp")
+    ((footer_ink > 500)) ||
+        fail "Harbor-og-image.webp: no date and reading time at the bottom ($footer_ink dark pixels), the layout overflows the image"
+}
+
+part_pages() {
+    echo "== the card counter, yes/no metadata and the failed-navigation message are in the wiki's language"
+    cp -r "$wiki" "$tmp/words-wiki"
+    sed -i '/Component.Graph()/d' "$tmp/words-wiki/quartz.layout.ts"
+    printf -- '---\ncatalog: true\nalive: true\nretired: false\n---\n' >"$tmp/words-wiki/content/02-People/Everyone.md"
+    for words in 'en|{shown} of {total}|Yes|No|No connection,' 'pl|{shown} z {total}|Tak|Nie|Brak połączenia,'; do
+        IFS='|' read -r language counter yes no failed <<<"$words"
+        edit_site_json "$tmp/words-wiki/site.json" "{\"language\": \"$language\"}"
+        "$ROOT/build.sh" "$tmp/words-wiki" --tree "$tree" --no-check --out "$tmp/words-$language" >/dev/null
+        for want in "data-format=\"$counter\"" "class=\"field-value\">$yes<" "class=\"field-value\">$no<" \
+            "class=\"navigation-failed\" role=\"alert\" hidden>$failed"; do
+            grep -qF -- "$want" "$tmp/words-$language/02-People/Everyone.html" || fail "Everyone.html ($language): no $want"
+        done
+    done
+
+    echo "== a wiki without the graph gets no renderer"
+    [[ -s $tmp/words-en/postscript.js && ! -e $tmp/words-en/graph.js ]] || fail "graph.js in a wiki without the graph"
+
+    echo "== a string in neither i18n/ nor site.json fails the build and names both"
+    cp -r "$wiki" "$tmp/xx-wiki"
+    edit_site_json "$tmp/xx-wiki/site.json" '{"language": "xx"}'
+    if "$ROOT/build.sh" "$tmp/xx-wiki" --tree "$tree" --no-check --out "$tmp/xx" >"$tmp/out" 2>&1; then
+        fail "a wiki in a language without strings was built"
+    fi
+    grep -qE 'no interface string "[a-z_]+" for language "xx": neither rpg-site.s i18n/xx.yaml \(no such file\) nor "strings" in site.json has it' "$tmp/out" ||
+        fail "the build error does not name the string, i18n/xx.yaml and site.json: $(tail -5 "$tmp/out")"
+
+    echo "== a string in site.json that is not text fails the build"
+    cp -r "$wiki" "$tmp/null-wiki"
+    edit_site_json "$tmp/null-wiki/site.json" '{"strings": {"latest_session": null}}'
+    if "$ROOT/build.sh" "$tmp/null-wiki" --tree "$tree" --no-check --out "$tmp/null" >"$tmp/out" 2>&1; then
+        fail "a wiki with a null string in site.json was built"
+    fi
+    grep -qF '"strings" in site.json: interface string "latest_session" is null, not text' "$tmp/out" ||
+        fail "the build error does not name the string that is not text: $(tail -5 "$tmp/out")"
+
+    echo "== a folder page built from the note named like the folder knows its own address"
+    cp -r "$wiki" "$tmp/twin-wiki"
+    mkdir "$tmp/twin-wiki/content/03-Locations/Cave"
+    echo 'A cave.' >"$tmp/twin-wiki/content/03-Locations/Cave.md"
+    echo 'A lake.' >"$tmp/twin-wiki/content/03-Locations/Cave/Lake.md"
+    "$ROOT/build.sh" "$tmp/twin-wiki" --tree "$tree" --no-check --out "$tmp/twin" >/dev/null
+    for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03-Locations/Cave/index"' \
+        'content="https://test.example.com/03-Locations/Cave-og-image.webp"'; do
+        grep -qF "$want" "$tmp/twin/03-Locations/Cave/index.html" || fail "03-Locations/Cave/index.html: no $want"
+    done
+    [[ -s $tmp/twin/03-Locations/Cave-og-image.webp ]] || fail "03-Locations/Cave-og-image.webp was not built"
+}
+
+part_history() {
+    echo "== a page's date is its last commit's, merges aside; a file's own when it was never committed"
+    cp -r "$wiki" "$tmp/git-wiki"
+    commit() {
+        GIT_AUTHOR_DATE=$1 GIT_COMMITTER_DATE=$1 git -C "$tmp/git-wiki" -c user.name=test -c user.email=test@example.com "${@:2}"
+    }
+    git init -q -b main "$tmp/git-wiki"
+    "$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null 2>&1 ||
+        fail "a wiki in a repository without commits was not built"
+    git -C "$tmp/git-wiki" add .
+    commit 2020-01-01T12:00:00Z commit -qm all
+    git -C "$tmp/git-wiki" switch -qc side
+    echo 'High tide.' >>"$tmp/git-wiki/content/03-Locations/Harbor.md"
+    commit 2021-02-02T12:00:00Z commit -qam harbor
+    git -C "$tmp/git-wiki" switch -q main
+    commit 2022-03-03T12:00:00Z merge -q --no-ff -m merge side
+    echo 'New.' >"$tmp/git-wiki/content/03-Locations/Żuraw [1].md"
+    touch -d 2023-04-04T12:00:00Z "$tmp/git-wiki/content/03-Locations/Żuraw [1].md"
+    expect_date() {
+        grep -qF "<time datetime=\"$2T12:00:00.000Z\"" "$tmp/git/03-Locations/$1.html" || fail "$1.html: the page's date is not $2"
+    }
+    "$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
+    expect_date Observatory 2020-01-01
+    expect_date Harbor 2021-02-02
+    expect_date 'Żuraw-[1]' 2023-04-04
+    git -C "$tmp/git-wiki" add .
+    commit 2024-05-05T12:00:00Z commit -qm crane
+    "$ROOT/build.sh" "$tmp/git-wiki" --tree "$tree" --no-check --out "$tmp/git" >/dev/null
+    expect_date 'Żuraw-[1]' 2024-05-05
+
+    echo "== links find aliases and permalinks in a build with several threads, and in a rebuild of a changed page, which skips ignored notes"
+    cp -r "$wiki" "$tmp/alias-wiki"
+    echo 'Ignored.md' >"$tmp/alias-wiki/content/.gitignore"
+    printf -- '---\naliases: [Old Town/Port]\npermalink: atlas/pier\n---\nA quay.\n' >"$tmp/alias-wiki/content/03-Locations/Quay.md"
+    echo '[[Port]] [[pier]]' >"$tmp/alias-wiki/content/03-Locations/Map.md"
+    "$ROOT/build.sh" "$tmp/alias-wiki" --tree "$tree" --no-check --out "$tmp/alias" -- --concurrency 2 --watch >"$tmp/watch.log" 2>&1 &
+    watcher=$!
+    wait_for_log() {
+        local try
+        for try in {1..240}; do
+            ! grep -qF "$1" "$tmp/watch.log" || return 0
+            kill -0 "$watcher" 2>/dev/null || break
+            # WHY: Quartz does not say when it starts watching, and never reports a page written before that
+            [[ -z ${2:-} ]] || ((try % 20)) || touch "${@:2}"
+            sleep 0.5
+        done
+        fail "no \"$1\" from the watching build: $(tail -5 "$tmp/watch.log")"
+    }
+    expect_links() {
+        local page=$1 want
+        shift
+        for want in "$@"; do
+            grep -qF "href=\"../$want\" class=\"internal\"" "$tmp/alias/03-Locations/$page.html" || fail "$page.html: no link to $want"
+        done
+    }
+    wait_for_log 'Done processing'
+    expect_links Map Old-Town/Port atlas/pier
+    ignored=$tmp/alias-wiki/content/03-Locations/Ignored.md
+    echo 'Hidden.' >"$ignored"
+    inn=$tmp/alias-wiki/content/03-Locations/Inn.md
+    echo '[[Inn]] [[Port]] [[pier]]' >"$inn"
+    wait_for_log 'Done rebuilding' "$ignored" "$inn"
+    [[ ! -e $tmp/alias/03-Locations/Ignored.html ]] || fail "Ignored.html: a rebuild published a note that the wiki's .gitignore excludes"
+    expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
+    stop_watcher
+}
+
+part_images() {
+    echo "== every smaller copy a page names in srcset exists, also for a transcluded note and a file name with a comma"
+    cp -r "$wiki" "$tmp/image-wiki"
+    mkdir -p "$tmp/image-wiki/content/assets"
+    picture=$tmp/image-wiki/content/assets/"Zatoka, świt.webp"
+    (cd "$tree" && node -e '
+    require("sharp")({ create: { width: 1000, height: 600, channels: 3, background: "#a40" } }).toFile(process.argv[1])
+    ' "$picture")
+    printf '![[assets/Zatoka, świt.webp]]\n\nA bay.\n' >"$tmp/image-wiki/content/03-Locations/Bay.md"
+    printf 'We sailed.\n\n![[Bay]]\n' >"$tmp/image-wiki/content/01-Sessions/Voyage.md"
+    "$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$tmp/image" >/dev/null
+    python3 - "$tmp/image" 03-Locations/Bay.html 03-Locations/index.html 01-Sessions/Voyage.html <<'EOF' || fail "srcset does not match the built files"
 import html, pathlib, re, sys, urllib.parse
 root = pathlib.Path(sys.argv[1])
 for page in sys.argv[2:]:
@@ -246,78 +257,125 @@ for page in sys.argv[2:]:
             sys.exit(f"{page}: {path} was not built")
 EOF
 
-echo "== a rebuild encodes only the images that changed, makes the same files and forgets the images it no longer needs"
-kept=$tree/node_modules/.rpg-site-images
-kept_images() { find "$kept" -type f -printf '%f %i\n' | LC_ALL=C sort; }
-expect_encoded() {
-    local want=$1 out=$2 got
-    kept_images >"$tmp/kept-before"
-    "$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$out" >/dev/null
-    kept_images >"$tmp/kept-after"
-    got="$(comm -13 "$tmp/kept-before" "$tmp/kept-after" | wc -l) new, $(comm -23 "$tmp/kept-before" "$tmp/kept-after" | wc -l) dropped"
-    [[ $got == "$want" ]] || fail "kept images after building $out: $got, expected $want"
-}
-expect_encoded '0 new, 0 dropped' "$tmp/image-again"
-python3 "$ROOT/compare-builds.py" "$tmp/image" "$tmp/image-again" || fail "a rebuild made other files"
-sed -i 's/^title: .*/title: Quiet Harbor/' "$tmp/image-wiki/content/03-Locations/Harbor.md"
-expect_encoded '1 new, 1 dropped' "$tmp/image-title"
-(cd "$tree" && node -e '
-require("sharp")({ create: { width: 1000, height: 600, channels: 3, background: "#04a" } }).toFile(process.argv[1])
-' "$picture")
-expect_encoded '2 new, 2 dropped' "$tmp/image-picture"
-rm -rf "$kept"
-touch "$kept"
-"$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$tmp/image-unkept" >/dev/null 2>&1 || fail "no build without a place to keep images"
-rm "$kept"
-python3 "$ROOT/compare-builds.py" "$tmp/image-picture" "$tmp/image-unkept" || fail "a build that cannot keep images made other files"
-
-echo "== refuses a wiki that holds site code"
-mkdir -p "$wiki/quartz/util"
-echo 'export {}' >"$wiki/quartz/util/path.ts"
-if "$ROOT/build.sh" "$wiki" --tree "$tree" --check-only 2>"$tmp/err"; then
-    fail "a wiki with quartz/util/path.ts was accepted"
-fi
-grep -q 'quartz/util/path.ts' "$tmp/err" || fail "the refusal does not name the file"
-"$ROOT/build.sh" "$wiki" --tree "$tree" --check-only --ignore-site-code >/dev/null
-
-echo "== refuses a non-empty --tree that is not a build tree"
-mkdir -p "$tmp/other"
-touch "$tmp/other/keep"
-if "$ROOT/build.sh" "$wiki" --tree "$tmp/other" --check-only 2>/dev/null; then
-    fail "a foreign --tree was accepted"
-fi
-[[ -f $tmp/other/keep ]] || fail "a foreign --tree was cleared"
-
-expect_refusal() {
-    local status=$1 want=$2
-    shift 2
-    local got=0
-    "$ROOT/build.sh" "$@" >/dev/null 2>"$tmp/err" || got=$?
-    [[ $got == "$status" ]] || fail "build.sh $*: exit $got, expected $status"
-    grep -qF -- "$want" "$tmp/err" || fail "build.sh $*: expected \"$want\", got: $(cat "$tmp/err")"
+    echo "== a rebuild encodes only the images that changed, makes the same files and forgets the images it no longer needs"
+    kept=$tree/node_modules/.rpg-site-images
+    kept_images() { find "$kept" -type f -printf '%f %i\n' | LC_ALL=C sort; }
+    expect_encoded() {
+        local want=$1 out=$2 got
+        kept_images >"$tmp/kept-before"
+        "$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$out" >/dev/null
+        kept_images >"$tmp/kept-after"
+        got="$(comm -13 "$tmp/kept-before" "$tmp/kept-after" | wc -l) new, $(comm -23 "$tmp/kept-before" "$tmp/kept-after" | wc -l) dropped"
+        [[ $got == "$want" ]] || fail "kept images after building $out: $got, expected $want"
+    }
+    expect_encoded '0 new, 0 dropped' "$tmp/image-again"
+    python3 "$ROOT/compare-builds.py" "$tmp/image" "$tmp/image-again" || fail "a rebuild made other files"
+    sed -i 's/^title: .*/title: Quiet Harbor/' "$tmp/image-wiki/content/03-Locations/Harbor.md"
+    expect_encoded '1 new, 1 dropped' "$tmp/image-title"
+    (cd "$tree" && node -e '
+    require("sharp")({ create: { width: 1000, height: 600, channels: 3, background: "#04a" } }).toFile(process.argv[1])
+    ' "$picture")
+    expect_encoded '2 new, 2 dropped' "$tmp/image-picture"
+    rm -rf "$kept"
+    touch "$kept"
+    "$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$tmp/image-unkept" >/dev/null 2>&1 || fail "no build without a place to keep images"
+    rm "$kept"
+    python3 "$ROOT/compare-builds.py" "$tmp/image-picture" "$tmp/image-unkept" || fail "a build that cannot keep images made other files"
 }
 
-echo "== refuses an --out that would empty the wiki, the tree or rpg-site"
-real_wiki=$(realpath "$wiki")
-real_tree=$(realpath "$tree")
-real_root=$(realpath "$ROOT")
-expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out "$tmp" --check-only
-expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out / --check-only
-expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out "$wiki/content/.." --check-only
-expect_refusal 1 "--out $real_root would delete" "$wiki" --tree "$tree" --out "$ROOT" --check-only
-expect_refusal 1 "is inside $real_wiki " "$wiki" --tree "$tree" --out "$wiki/content" --check-only
-expect_refusal 1 "is inside $real_tree " "$wiki" --tree "$tree" --out "$tree/node_modules" --check-only
-expect_refusal 1 "is inside $real_root " "$wiki" --tree "$tree" --out "$ROOT/core" --check-only
-(cd "$wiki/content" && expect_refusal 1 "--out $real_wiki/content is inside $real_wiki " "$wiki" --tree "$tree" --out . --check-only)
-(cd "$wiki/content" && expect_refusal 1 "--out $real_wiki would delete $real_wiki " "$wiki" --tree "$tree" --out .. --check-only)
+part_refusals() {
+    echo "== refuses a wiki that holds site code"
+    mkdir -p "$wiki/quartz/util"
+    echo 'export {}' >"$wiki/quartz/util/path.ts"
+    if "$ROOT/build.sh" "$wiki" --tree "$tree" --check-only 2>"$tmp/err"; then
+        fail "a wiki with quartz/util/path.ts was accepted"
+    fi
+    grep -q 'quartz/util/path.ts' "$tmp/err" || fail "the refusal does not name the file"
+    "$ROOT/build.sh" "$wiki" --tree "$tree" --check-only --ignore-site-code >/dev/null
 
-echo "== --out or --tree without a value, or --check-only with --no-check, is a usage error"
-expect_refusal 2 "Usage: build.sh" "$wiki" --tree "$tree" --out
-expect_refusal 2 "Usage: build.sh" "$wiki" --tree "$tree" --check-only --no-check
-expect_refusal 2 "Usage: build.sh" "$wiki" --tree
+    echo "== refuses a non-empty --tree that is not a build tree"
+    mkdir -p "$tmp/other"
+    touch "$tmp/other/keep"
+    if "$ROOT/build.sh" "$wiki" --tree "$tmp/other" --check-only 2>/dev/null; then
+        fail "a foreign --tree was accepted"
+    fi
+    [[ -f $tmp/other/keep ]] || fail "a foreign --tree was cleared"
 
-echo "== Quartz tests (core with shared over it)"
-cd "$tree"
-mapfile -t tests < <(find quartz -name '*.test.ts' | LC_ALL=C sort)
-[[ ${#tests[@]} -gt 0 ]] || fail "no *.test.ts in the build tree"
-node_modules/.bin/tsx --test "${tests[@]}"
+    expect_refusal() {
+        local status=$1 want=$2
+        shift 2
+        local got=0
+        "$ROOT/build.sh" "$@" >/dev/null 2>"$tmp/err" || got=$?
+        [[ $got == "$status" ]] || fail "build.sh $*: exit $got, expected $status"
+        grep -qF -- "$want" "$tmp/err" || fail "build.sh $*: expected \"$want\", got: $(cat "$tmp/err")"
+    }
+
+    echo "== refuses an --out that would empty the wiki, the tree or rpg-site"
+    real_wiki=$(realpath "$wiki")
+    real_tree=$(realpath "$tree")
+    real_root=$(realpath "$ROOT")
+    expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out "$tmp" --check-only
+    expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out / --check-only
+    expect_refusal 1 "would delete $real_wiki " "$wiki" --tree "$tree" --out "$wiki/content/.." --check-only
+    expect_refusal 1 "--out $real_root would delete" "$wiki" --tree "$tree" --out "$ROOT" --check-only
+    expect_refusal 1 "is inside $real_wiki " "$wiki" --tree "$tree" --out "$wiki/content" --check-only
+    expect_refusal 1 "is inside $real_tree " "$wiki" --tree "$tree" --out "$tree/node_modules" --check-only
+    expect_refusal 1 "is inside $real_root " "$wiki" --tree "$tree" --out "$ROOT/core" --check-only
+    (cd "$wiki/content" && expect_refusal 1 "--out $real_wiki/content is inside $real_wiki " "$wiki" --tree "$tree" --out . --check-only)
+    (cd "$wiki/content" && expect_refusal 1 "--out $real_wiki would delete $real_wiki " "$wiki" --tree "$tree" --out .. --check-only)
+
+    echo "== --out or --tree without a value, or --check-only with --no-check, is a usage error"
+    expect_refusal 2 "Usage: build.sh" "$wiki" --tree "$tree" --out
+    expect_refusal 2 "Usage: build.sh" "$wiki" --tree "$tree" --check-only --no-check
+    expect_refusal 2 "Usage: build.sh" "$wiki" --tree
+
+    echo "== Quartz tests (core with shared over it)"
+    cd "$tree"
+    mapfile -t tests < <(find quartz -name '*.test.ts' | LC_ALL=C sort)
+    [[ ${#tests[@]} -gt 0 ]] || fail "no *.test.ts in the build tree"
+    node_modules/.bin/tsx --test "${tests[@]}"
+}
+
+PARTS=(pages site history refusals images)
+shard=${1:-1/1}
+
+run_part() {
+    trap stop_watcher EXIT
+    tmp=$tmp/$1 tree=$trees/$1
+    mkdir "$tmp"
+    cp -r "$wiki" "$tmp/wiki"
+    wiki=$tmp/wiki
+    # WHY: build.sh empties the tree on every build, so builds that run at once need a tree each
+    mkdir "$tree"
+    cp -al "$installed/." "$tree/"
+    "part_$1"
+}
+
+echo "== the checks gate of platform.yml"
+python3 "$ROOT/tests/checks_test.py"
+
+wiki=$tmp/starter
+"$ROOT/tests/starter-wiki.sh" "$wiki"
+
+echo "== install the build tree"
+"$ROOT/build.sh" "$wiki" --tree "$tree" --no-check --out "$tmp/installed"
+
+installed=$(realpath "$tree")
+trees=$(mktemp -d "$installed.parts.XXXXXX")
+# WHY: with job control each part is a process group, which stop_parts can kill together with its builds
+set -m
+for i in "${!PARTS[@]}"; do
+    ((i % ${shard#*/} == ${shard%/*} - 1)) || continue
+    part=${PARTS[i]}
+    (run_part "$part") >"$tmp/$part.log" 2>&1 &
+    pids[$part]=$!
+done
+set +m
+((${#pids[@]} > 0)) || fail "no tests in shard $shard"
+failed=()
+for part in "${!pids[@]}"; do
+    wait "${pids[$part]}" || failed+=("$part")
+    echo "=== $part"
+    cat "$tmp/$part.log"
+done
+((${#failed[@]} == 0)) || fail "${failed[*]}"
