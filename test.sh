@@ -363,6 +363,36 @@ part_refusals() {
     expect_refusal 2 "Usage: build.sh" "$wiki" --tree "$tree" --check-only --no-check
     expect_refusal 2 "Usage: build.sh" "$wiki" --tree
 
+    echo "== compare.sh: a checkout is compared with the commit it branched from, commits and uncommitted changes included"
+    local site=$tree.repo
+    mkdir "$site"
+    tar -C "$ROOT" --exclude=node_modules -cf - build.sh compare.sh compare-builds.py UPSTREAM .prettierrc core shared i18n |
+        tar -x -C "$site"
+    in_site() { git -C "$site" -c user.name=test -c user.email=test@example.com "$@"; }
+    commit_words() {
+        sed -i "s/^latest_session: .*/latest_session: $1/" "$site/i18n/en.yaml"
+        in_site commit -qam "$1"
+    }
+    git init -q -b main "$site"
+    in_site add .
+    in_site commit -qm base
+    in_site branch topic
+    commit_words 'Words of main'
+    in_site switch -q topic
+    expect_compare() {
+        local got=0
+        RPG_SITE_TREE=$tree "$site/compare.sh" "$tmp/wiki-to-compare" main >"$tmp/compare.log" 2>&1 || got=$?
+        [[ $got == "$1" ]] || fail "compare.sh: exit $got, expected $1: $(tail -5 "$tmp/compare.log")"
+    }
+    "$ROOT/tests/starter-wiki.sh" "$tmp/wiki-to-compare"
+    expect_compare 0
+    commit_words 'Words of the branch'
+    expect_compare 1
+    grep -qF 'DIFFERENT index.html' "$tmp/compare.log" || fail "compare.sh does not name the page that changed"
+    rm "$site/i18n/en.yaml"
+    expect_compare 3
+    grep -qF 'after: the build failed' "$tmp/compare.log" || fail "compare.sh does not say which build failed"
+
     echo "== Quartz tests (core with shared over it)"
     cd "$tree"
     mapfile -t tests < <(find quartz -name '*.test.ts' | LC_ALL=C sort)
