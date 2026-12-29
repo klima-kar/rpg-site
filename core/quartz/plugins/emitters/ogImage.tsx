@@ -43,8 +43,8 @@ const isData = (value: unknown) =>
 
 function describeElement(element: VNode): string {
   return JSON.stringify(element, (field, value) => {
-    // WHY: preact numbers its elements in __v, so that field differs between equal images, and
-    // marks them in `constructor` with a symbol, which JSON has no text for
+    // WHY: preact numbers its elements in __v, so that field differs between equal images; the
+    // symbol in `constructor` is the same in every element, but isData does not know symbols
     if (field === "__v" || field === "constructor") return undefined
     // WHY: JSON cannot tell what a component or an ArrayBuffer draws, so such an image is never reused
     return isData(value) ? value : randomUUID()
