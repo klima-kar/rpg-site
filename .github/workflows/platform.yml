@@ -16,6 +16,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,10 +33,10 @@ jobs:
       - name: Site tests
         env:
           RPG_SITE_TREE: ${{ runner.temp }}/tree
-        run: ./test.sh
+        run: ./test.sh ${{ matrix.shard }}
 
       - name: Guards
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && strategy.job-index == 0 }}
         uses: klima-kar/platform-ci/actions/guards@main
 
   wiki:
