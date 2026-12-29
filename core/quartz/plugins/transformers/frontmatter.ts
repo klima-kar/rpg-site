@@ -1,7 +1,7 @@
 import matter from "gray-matter"
 import remarkFrontmatter from "remark-frontmatter"
 import { QuartzTransformerPlugin } from "../types"
-import yaml from "js-yaml"
+import * as yaml from "js-yaml"
 import toml from "toml"
 import { FilePath, FullSlug, getFileExtension, slugifyFilePath, slugTag } from "../../util/path"
 import { QuartzPluginData } from "../vfile"
@@ -16,6 +16,10 @@ const defaultOptions: Options = {
   delimiters: "---",
   language: "yaml",
 }
+
+// WHY: js-yaml 5 throws on a map as a key, which an unfilled `title: {{title}}` of an Obsidian template is, and
+// on a frontmatter with nothing but comments unless "---" opens the document; either would stop the wiki's build
+const YAML_SCHEMA = yaml.CORE_SCHEMA.withTags(yaml.legacyMapTag)
 
 function coalesceAliases(data: { [key: string]: any }, aliases: string[]) {
   for (const alias of aliases) {
@@ -66,7 +70,7 @@ export const FrontMatter: QuartzTransformerPlugin<Partial<Options>> = (userOpts)
             const { data } = matter(fileData, {
               ...opts,
               engines: {
-                yaml: (s) => yaml.load(s, { schema: yaml.JSON_SCHEMA }) as object,
+                yaml: (s) => yaml.load(`---\n${s}`, { schema: YAML_SCHEMA }) as object,
                 toml: (s) => toml.parse(s) as object,
               },
             })
