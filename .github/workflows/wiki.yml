@@ -37,6 +37,20 @@ permissions:
   contents: read
 
 jobs:
+  guards:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: klima-kar/platform-ci/actions/guards@main
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -86,20 +100,14 @@ jobs:
           fi
 
       - name: Checkout the wiki
-        id: checkout-wiki
         if: steps.refresh.outputs.skip != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # WHY: Quartz takes page dates from the wiki's git history.
           persist-credentials: false
 
-      - name: Guards
-        if: steps.checkout-wiki.outcome == 'success' && github.event_name == 'pull_request'
-        uses: klima-kar/platform-ci/actions/guards@main
-
       - name: Checkout rpg-site
-        id: checkout-site
-        if: ${{ !cancelled() && steps.checkout-wiki.outcome == 'success' }}
+        if: steps.refresh.outputs.skip != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.version.outputs.repository }}
@@ -109,30 +117,50 @@ jobs:
 
       - name: Setup Node
         id: setup-node
-        if: ${{ !cancelled() && steps.checkout-site.outcome == 'success' }}
+        if: steps.refresh.outputs.skip != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
 
+      - name: Hash the code that installs the dependencies and makes the images
+        id: code
+        if: steps.refresh.outputs.skip != 'true'
+        working-directory: .rpg-site
+        run: |
+          set -euo pipefail
+          hash=$({ printf '%s\n' build.sh core/package.json core/package-lock.json
+            git grep -l keptImage -- core shared || true; } | xargs git ls-files -s -- | sha256sum | cut -c1-16)
+          echo "hash=$hash" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Restore the dependencies and images of the default branch's last build
+        id: kept
+        if: steps.refresh.outputs.skip != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/tree/.rpg-site-tree
+            ${{ runner.temp }}/tree/node_modules
+          key: wiki-${{ steps.setup-node.outputs.node-version }}-${{ steps.code.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: wiki-${{ steps.setup-node.outputs.node-version }}-${{ steps.code.outputs.hash }}-
+
       - name: Build
         id: build
-        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
+        if: steps.refresh.outputs.skip != 'true'
         env:
           SITE_SHA: ${{ steps.version.outputs.sha }}
           EXTRA_FILES: ${{ inputs.extra-files }}
           STARTER_WIKI: ${{ inputs.starter-wiki }}
         run: |
           set -euo pipefail
-          mv .rpg-site "$RUNNER_TEMP/rpg-site"
-          wiki=$RUNNER_TEMP/wiki
-          mkdir "$wiki"
-          shopt -s dotglob
-          mv ./* "$wiki/"
+          wiki=$PWD tree=$RUNNER_TEMP/tree images=$RUNNER_TEMP/tree/node_modules/.rpg-site-images
           if [[ $STARTER_WIKI == true ]]; then
             wiki=$RUNNER_TEMP/starter-wiki
-            "$RUNNER_TEMP/rpg-site/tests/starter-wiki.sh" "$wiki"
+            .rpg-site/tests/starter-wiki.sh "$wiki"
           fi
-          "$RUNNER_TEMP/rpg-site/build.sh" "$wiki" --tree . --out "$RUNNER_TEMP/public"
+          kept_images() { [[ ! -d $images ]] || ls "$images"; }
+          kept_images >"$RUNNER_TEMP/images-before"
+          .rpg-site/build.sh "$wiki" --tree "$tree" --out "$RUNNER_TEMP/public"
+          kept_images | cmp -s - "$RUNNER_TEMP/images-before" || echo "new-images=true" >>"$GITHUB_OUTPUT"
           read -r -d '' -a extra <<<"$EXTRA_FILES" || true
           for file in "${extra[@]}"; do
             src=$wiki/$file
@@ -145,6 +173,15 @@ jobs:
           done
           jq -n --arg site "$SITE_SHA" --arg wiki "$GITHUB_SHA" '{rpg_site: $site, wiki: $wiki}' \
             >"$RUNNER_TEMP/public/rpg-site-version.json"
+
+      - name: Save the dependencies and images
+        if: github.event_name != 'pull_request' && steps.build.outputs.new-images == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/tree/.rpg-site-tree
+            ${{ runner.temp }}/tree/node_modules
+          key: ${{ steps.kept.outputs.cache-primary-key }}
 
       - name: Upload the Pages artifact
         if: inputs.deploy && github.event_name != 'pull_request' && steps.build.outcome == 'success'
