@@ -135,6 +135,7 @@ jobs:
       - name: Restore the dependencies and images of the default branch's last build
         id: kept
         if: steps.refresh.outputs.skip != 'true'
+        continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -176,6 +177,7 @@ jobs:
 
       - name: Save the dependencies and images
         if: github.event_name != 'pull_request' && steps.build.outputs.new-images == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
