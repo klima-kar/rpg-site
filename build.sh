@@ -25,6 +25,9 @@ quartz/styles/custom.scss, quartz/static/), with the content from WIKI/content.
                  warn about, instead of refusing, a wiki that still holds a synced copy of the
                  site code (only its theme is used either way)
   QUARTZ_ARGS    passed to `quartz build` (e.g. --serve --port 8080)
+
+Encoded images are shared by all build trees through ~/.cache/rpg-site/images
+(RPG_SITE_SHARED_IMAGES names another folder, empty turns it off).
 EOF
 }
 
@@ -167,6 +170,20 @@ emojimap() {
     cp "$cache" "$tree/$EMOJIMAP"
 }
 
+share_images() {
+    local store code
+    if [[ -z ${RPG_SITE_SHARED_IMAGES+set} ]]; then
+        store=${XDG_CACHE_HOME:-$HOME/.cache}/rpg-site/images
+        # WHY: an image's key does not cover all the code that makes it, so only trees with the same code share
+        code=$(cd "$ROOT" && { echo build.sh; echo core/package-lock.json; grep -rl keptImage core/quartz shared; } |
+            LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)
+        [[ ! -d $store ]] || find "$store" -mindepth 1 -mtime +30 \( -type f -o -empty \) -delete || true
+        RPG_SITE_SHARED_IMAGES=$store/$code
+    fi
+    [[ -z $RPG_SITE_SHARED_IMAGES ]] || RPG_SITE_SHARED_IMAGES=$(realpath -m -- "$RPG_SITE_SHARED_IMAGES")
+    export RPG_SITE_SHARED_IMAGES
+}
+
 lay_out_tree() {
     local rel
     clear_tree -not -name node_modules
@@ -199,5 +216,6 @@ if [[ $check_only == true ]]; then
     exit 0
 fi
 mkdir -p "$(dirname "$out")"
+share_images
 cd "$tree"
 exec node quartz/bootstrap-cli.mjs build -d "$wiki/content" -o "$out" "${quartz_args[@]}"

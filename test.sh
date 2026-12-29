@@ -5,6 +5,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tree=${RPG_SITE_TREE:-$ROOT/.work/tree}
 tmp=$(mktemp -d)
 trees=""
+export RPG_SITE_SHARED_IMAGES=
 declare -A pids=()
 watcher=""
 stop_watcher() {
@@ -30,6 +31,10 @@ fail() {
 
 edit_site_json() {
     python3 -c 'import json, sys; path = sys.argv[1]; site = json.load(open(path)); site.update(json.loads(sys.argv[2])); open(path, "w").write(json.dumps(site, ensure_ascii=False, indent=2) + "\n")' "$@"
+}
+
+images_in() {
+    find "$1" -type f -printf '%f %i\n' | LC_ALL=C sort
 }
 
 part_site() {
@@ -259,12 +264,11 @@ EOF
 
     echo "== a rebuild encodes only the images that changed, makes the same files and forgets the images it no longer needs"
     kept=$tree/node_modules/.rpg-site-images
-    kept_images() { find "$kept" -type f -printf '%f %i\n' | LC_ALL=C sort; }
     expect_encoded() {
         local want=$1 out=$2 got
-        kept_images >"$tmp/kept-before"
+        images_in "$kept" >"$tmp/kept-before"
         "$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$out" >/dev/null
-        kept_images >"$tmp/kept-after"
+        images_in "$kept" >"$tmp/kept-after"
         got="$(comm -13 "$tmp/kept-before" "$tmp/kept-after" | wc -l) new, $(comm -23 "$tmp/kept-before" "$tmp/kept-after" | wc -l) dropped"
         [[ $got == "$want" ]] || fail "kept images after building $out: $got, expected $want"
     }
@@ -281,6 +285,36 @@ EOF
     "$ROOT/build.sh" "$tmp/image-wiki" --tree "$tree" --no-check --out "$tmp/image-unkept" >/dev/null 2>&1 || fail "no build without a place to keep images"
     rm "$kept"
     python3 "$ROOT/compare-builds.py" "$tmp/image-picture" "$tmp/image-unkept" || fail "a build that cannot keep images made other files"
+}
+
+part_shared() {
+    echo "== a new tree takes the images other trees with the same code made, whole ones only, and old ones are deleted"
+    # WHY: next to the tree, because hard links do not reach another filesystem
+    local cache=$tree.cache/rpg-site kept=$tree/node_modules/.rpg-site-images shared
+    "$ROOT/build.sh" "$wiki" --tree "$tree" --no-check --out "$tmp/alone" >/dev/null
+    mkdir -p "$cache/images/old"
+    cp "${XDG_CACHE_HOME:-$HOME/.cache}"/rpg-site/emojimap-*.json "$cache/"
+    touch -d '40 days ago' "$cache/images/old/image"
+    build_in_new_tree() {
+        rm -rf "$kept"
+        env -u RPG_SITE_SHARED_IMAGES XDG_CACHE_HOME="$tree.cache" \
+            "$ROOT/build.sh" "$wiki" --tree "$tree" --no-check --out "$1" >/dev/null
+        python3 "$ROOT/compare-builds.py" "$tmp/alone" "$1" || fail "a build with shared images made other files"
+    }
+    build_in_new_tree "$tmp/first"
+    [[ ! -e $cache/images/old/image ]] || fail "an image no tree took for 40 days was kept"
+    images_in "$cache/images" >"$tmp/shared-first"
+    [[ -s $tmp/shared-first ]] || fail "no shared images"
+    find "$cache/images" -type f -exec touch -d '20 days ago' {} +
+    build_in_new_tree "$tmp/second"
+    [[ -z $(find "$cache/images" -type f -mtime +1) ]] || fail "taking a shared image did not renew its date"
+    diff "$tmp/shared-first" <(images_in "$cache/images") || fail "a new tree encoded images that were shared"
+    diff "$tmp/shared-first" <(images_in "$kept") || fail "a new tree did not take the shared images"
+    shared=$(find "$cache/images" -type f | LC_ALL=C sort | head -1)
+    rm "$shared"
+    echo damaged >"$shared"
+    build_in_new_tree "$tmp/damaged"
+    ! grep -qax damaged "$shared" || fail "a damaged shared image was not replaced"
 }
 
 part_refusals() {
@@ -336,7 +370,7 @@ part_refusals() {
     node_modules/.bin/tsx --test "${tests[@]}"
 }
 
-PARTS=(pages site history refusals images)
+PARTS=(pages site history refusals images shared)
 shard=${1:-1/1}
 
 run_part() {

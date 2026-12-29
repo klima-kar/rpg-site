@@ -5,6 +5,8 @@ import sharp from "sharp"
 
 // WHY: build.sh clears the build tree except node_modules, and clears that when package-lock.json changes
 const STORE = path.join("node_modules", ".rpg-site-images")
+// WHY: a new build tree has none of its own; build.sh names the folder and deletes what no new tree took for long
+const SHARED = process.env.RPG_SITE_SHARED_IMAGES
 const CHECKSUM_BYTES = 32
 
 const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).digest()
@@ -35,6 +37,30 @@ async function write(file: string, image: Buffer): Promise<void> {
   }
 }
 
+async function link(from: string, to: string): Promise<void> {
+  const part = `${to}.${randomUUID()}.part`
+  try {
+    await fs.promises.mkdir(path.dirname(to), { recursive: true })
+    await fs.promises.link(from, part).catch(() => fs.promises.copyFile(from, part))
+    await fs.promises.rename(part, to)
+  } catch {
+  } finally {
+    // WHY: rename leaves `part` when both names are already links to one file
+    await fs.promises.rm(part, { force: true }).catch(() => {})
+  }
+}
+
+async function takeShared(key: string): Promise<Buffer | undefined> {
+  if (!SHARED) return undefined
+  const file = path.join(SHARED, key)
+  const image = await read(file)
+  if (!image) return undefined
+  const now = new Date()
+  await fs.promises.utimes(file, now, now).catch(() => {})
+  await link(file, path.join(STORE, key))
+  return image
+}
+
 /**
  * The image `encode` makes, taken from an earlier build when that one had equal `inputs` and an
  * `encode` with the same source.
@@ -47,10 +73,11 @@ export async function keptImage(
   const key = digest(JSON.stringify([VERSIONS, String(encode), ...inputs]))
   used.add(key)
   const file = path.join(STORE, key)
-  const kept = await read(file)
+  const kept = (await read(file)) ?? (await takeShared(key))
   if (kept) return kept
   const image = await encode()
   await write(file, image)
+  if (SHARED) await link(file, path.join(SHARED, key))
   return image
 }
 
