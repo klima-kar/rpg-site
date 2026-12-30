@@ -157,17 +157,22 @@ part_pages() {
     grep -qF '"strings" in site.json: interface string "latest_session" is null, not text' "$tmp/out" ||
         fail "the build error does not name the string that is not text: $(tail -5 "$tmp/out")"
 
-    echo "== a folder page built from the note named like the folder knows its own address"
+    echo "== a folder page built from the note named like the folder knows its own address; fonts served by the wiki are woff2"
     cp -r "$wiki" "$tmp/twin-wiki"
     mkdir "$tmp/twin-wiki/content/03-Locations/Cave"
     echo 'A cave.' >"$tmp/twin-wiki/content/03-Locations/Cave.md"
     echo 'A lake.' >"$tmp/twin-wiki/content/03-Locations/Cave/Lake.md"
+    sed -i 's/cdnCaching: true/cdnCaching: false/' "$tmp/twin-wiki/quartz.config.ts"
     "$ROOT/build.sh" "$tmp/twin-wiki" --tree "$tree" --no-check --out "$tmp/twin" >/dev/null
     for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03-Locations/Cave/index"' \
         'content="https://test.example.com/03-Locations/Cave-og-image.webp"'; do
         grep -qF "$want" "$tmp/twin/03-Locations/Cave/index.html" || fail "03-Locations/Cave/index.html: no $want"
     done
     [[ -s $tmp/twin/03-Locations/Cave-og-image.webp ]] || fail "03-Locations/Cave-og-image.webp was not built"
+    fonts=$(find "$tmp/twin/static/fonts" -type f -printf '%f\n')
+    [[ -n $fonts && -z $(grep -v '\.woff2$' <<<"$fonts") ]] || fail "static/fonts holds other files than woff2: $fonts"
+    grep -qF 'https://test.example.com/static/fonts/' "$tmp/twin/index.css" || fail "index.css does not use the wiki's own fonts"
+    ! grep -qF 'fonts.gstatic.com' "$tmp/twin/index.css" || fail "index.css still loads fonts from Google"
 }
 
 part_history() {

@@ -32,6 +32,15 @@ type ComponentResources = {
   afterDOMLoaded: string[]
 }
 
+// WHY: Google Fonts sends uncompressed TTF files unless the client says it is a browser that reads woff2
+const woff2Browser =
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+async function fetchFontStylesheet(href: string): Promise<string> {
+  const response = await fetch(href, { headers: { "User-Agent": woff2Browser } })
+  return response.text()
+}
+
 function getComponentResources(ctx: BuildCtx): ComponentResources {
   const allComponents: Set<QuartzComponent> = new Set()
   for (const emitter of ctx.cfg.plugins.emitters) {
@@ -291,13 +300,11 @@ export const ComponentResources: QuartzEmitterPlugin = () => {
       } else if (cfg.theme.fontOrigin === "googleFonts" && !cfg.theme.cdnCaching) {
         // when cdnCaching is true, we link to google fonts in Head.tsx
         const theme = ctx.cfg.configuration.theme
-        const response = await fetch(googleFontHref(theme))
-        googleFontsStyleSheet = await response.text()
+        googleFontsStyleSheet = await fetchFontStylesheet(googleFontHref(theme))
 
         if (theme.typography.title) {
           const title = ctx.cfg.configuration.pageTitle
-          const response = await fetch(googleFontSubsetHref(theme, title))
-          googleFontsStyleSheet += `\n${await response.text()}`
+          googleFontsStyleSheet += `\n${await fetchFontStylesheet(googleFontSubsetHref(theme, title))}`
         }
 
         if (!cfg.baseUrl) {
