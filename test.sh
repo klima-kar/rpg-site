@@ -263,18 +263,22 @@ part_history() {
         fail "a rebuild after a change to one page parsed others too"
 
     echo "== a rebuild also refreshes the pages that depend on the changed file"
-    lacks() { ! grep -qF -- "$1" "$2"; }
     locations=$tmp/alias/03-Locations
     echo 'Fresh paint.' >>"$tmp/alias-wiki/content/03-Locations/Harbor.md"
     wait_until grep -qF 'Fresh paint.' "$locations/Guide.html"
-    lacks 'href="../03-Locations/Cellar"' "$locations/Guide.html" || fail "Guide.html: a link to a note that does not exist yet"
+    ! grep -qF 'href="../03-Locations/Cellar"' "$locations/Guide.html" || fail "Guide.html: a link to a note that does not exist yet"
     echo 'Dark.' >"$tmp/alias-wiki/content/03-Locations/Cellar.md"
     wait_until grep -qF 'href="../03-Locations/Cellar"' "$locations/Guide.html"
     wait_until grep -qF 'class="rpg-card-title">Cellar<' "$locations/index.html"
     session="$tmp/alias/01-Sessions/Session-1---The-Road.html"
     grep -qF 'sessions/001/transcript.txt' "$session" || fail "the session's page does not list its transcript"
     rm "$session_files/transcript.txt"
-    wait_until lacks 'sessions/001/transcript.txt' "$session"
+    lists_no_transcript() {
+        local html
+        html=$(<"$session")
+        [[ $html == *'</html>'* && $html != *'sessions/001/transcript.txt'* ]]
+    }
+    wait_until lists_no_transcript
     stop_watcher
 }
 

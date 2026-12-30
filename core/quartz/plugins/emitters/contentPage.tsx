@@ -104,7 +104,7 @@ export const ContentPage: QuartzEmitterPlugin<Partial<FullPageLayout>> = (userOp
       const changedSlugs = new Set<string>()
       for (const changeEvent of changeEvents) {
         if (!changeEvent.file) continue
-        if (changeEvent.type === "add" || changeEvent.type === "change") {
+        if (changeEvent.type !== "delete") {
           changedSlugs.add(changeEvent.file.data.slug!)
         }
       }

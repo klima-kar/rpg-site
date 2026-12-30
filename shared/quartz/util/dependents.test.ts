@@ -3,7 +3,7 @@ import test, { describe } from "node:test"
 import { Element, Root } from "hast"
 import { VFile } from "vfile"
 import { QuartzPluginData } from "../plugins/vfile"
-import { ContentMap, dependentPages } from "./dependents"
+import { ContentMap, pagesToParse, pagesToRender } from "./dependents"
 import { FilePath, FullSlug, simplifySlug, slugifyFilePath } from "./path"
 import { layout } from "./site"
 
@@ -26,12 +26,16 @@ const asset = (path: string) => [path as FilePath, { type: "other" as const }]
 const wiki = (...files: unknown[][]) => new Map(files as [any, any][]) as ContentMap
 const titled = (title: string) => ({ frontmatter: { title } }) as Partial<QuartzPluginData>
 
-function dependents(old: ContentMap, current: ContentMap, ...changed: string[]) {
-  const before = new Map(changed.map((path) => [path as FilePath, old.get(path as FilePath)]))
-  return dependentPages(current, before).render.sort()
-}
+const pagesBy =
+  (find: typeof pagesToParse) =>
+  (old: ContentMap, current: ContentMap, ...changed: string[]) => {
+    const before = new Map(changed.map((path) => [path as FilePath, old.get(path as FilePath)]))
+    return find(current, before).sort()
+  }
+const parsed = pagesBy(pagesToParse)
+const rendered = pagesBy(pagesToRender)
 
-describe("dependentPages", () => {
+describe("dependent pages", () => {
   test("a changed note brings the pages that embed it, also through another note", () => {
     const files = wiki(
       page("a.md", [embed("b")]),
@@ -40,7 +44,7 @@ describe("dependentPages", () => {
       page("linking.md", [link("notes/c")]),
       page("loop.md", [embed("a"), embed("loop")]),
     )
-    assert.deepStrictEqual(dependents(files, files, "notes/c.md"), ["a.md", "b.md", "loop.md"])
+    assert.deepStrictEqual(rendered(files, files, "notes/c.md"), ["a.md", "b.md", "loop.md"])
   })
 
   test("a note or an image that comes or goes brings the pages that name it", () => {
@@ -50,29 +54,25 @@ describe("dependentPages", () => {
       page("c.md", [image("../Inn")]),
       page("d.md", [image("./assets/map.webp")]),
       page("e.md", [link("Innkeeper")]),
+      page("f.md", [image("./assets/map.webp#east")]),
     ]
     const without = wiki(...names)
     const withInn = wiki(...names, page("places/Inn.md"))
     const withMap = wiki(...names, asset("maps/map.webp"))
-    assert.deepStrictEqual(dependents(without, withInn, "places/Inn.md"), ["a.md", "b.md", "c.md"])
-    assert.deepStrictEqual(dependents(withInn, without, "places/Inn.md"), ["a.md", "b.md", "c.md"])
-    assert.deepStrictEqual(dependents(without, withMap, "maps/map.webp"), ["d.md"])
-    assert.deepStrictEqual(dependents(withMap, withMap, "maps/map.webp"), [])
-  })
-
-  test("only pages whose links or files changed their meaning are parsed again", () => {
-    const names = [page("index.md"), page("a.md", [link("Inn")]), page("b.md", [embed("a")])]
-    const inn = "places/Inn.md" as FilePath
-    const added = dependentPages(wiki(...names, page(inn)), new Map([[inn, undefined]]))
-    assert.deepStrictEqual(added, { parse: ["a.md"], render: ["a.md", "b.md", "index.md"] })
+    assert.deepStrictEqual(parsed(without, withInn, "places/Inn.md"), ["a.md", "b.md", "c.md"])
+    assert.deepStrictEqual(parsed(withInn, without, "places/Inn.md"), ["a.md", "b.md", "c.md"])
+    assert.deepStrictEqual(parsed(without, withMap, "maps/map.webp"), ["d.md", "f.md"])
+    assert.deepStrictEqual(parsed(withMap, withMap, "maps/map.webp"), [])
   })
 
   test("a new alias brings the pages that name it", () => {
     const port = page("a.md", [link("Port")])
     const old = wiki(port, page("quay.md"))
     const current = wiki(port, page("quay.md", [], { aliases: ["Old-Town/Port" as FullSlug] }))
-    assert.deepStrictEqual(dependents(old, current, "quay.md"), ["a.md"])
-    assert.deepStrictEqual(dependents(current, current, "quay.md"), [])
+    assert.deepStrictEqual(parsed(old, current, "quay.md"), ["a.md"])
+    assert.deepStrictEqual(parsed(current, current, "quay.md"), [])
+    const moved = wiki(port, page("quay.md", [], { aliases: ["New-Town/Port" as FullSlug] }))
+    assert.deepStrictEqual(parsed(current, moved, "quay.md"), ["a.md"])
   })
 
   test("a session's file that comes or goes brings the note of that session", () => {
@@ -80,25 +80,30 @@ describe("dependentPages", () => {
     const file = `${layout.session_assets_dir}/001/transcript.txt`
     const without = wiki(...notes.map((path) => page(path)))
     const withFile = wiki(...notes.map((path) => page(path)), asset(file))
-    assert.deepStrictEqual(dependents(withFile, without, file), [notes[0]])
-    assert.deepStrictEqual(dependents(without, withFile, file), [notes[0]])
-    assert.deepStrictEqual(dependents(withFile, withFile, file), [])
+    assert.deepStrictEqual(parsed(withFile, without, file), [notes[0]])
+    assert.deepStrictEqual(parsed(without, withFile, file), [notes[0]])
+    assert.deepStrictEqual(parsed(withFile, withFile, file), [])
+    const unlisted = `${layout.session_assets_dir}/002/README`
+    assert.deepStrictEqual(parsed(without, without, unlisted), [notes[1]])
   })
 
-  test("links that change, or the title of the page they are on, bring the pages they lead to", () => {
+  test("links that change, or the title or draft mark of their page, bring the pages they lead to", () => {
     const targets = [page("x.md"), page("y.md"), page("z.md")]
     const old = wiki(...targets, page("a.md", [link("x"), link("y")], titled("A")))
     const moved = wiki(...targets, page("a.md", [link("y"), link("z")], titled("A")))
+    const draft = { frontmatter: { title: "A", draft: true } } as Partial<QuartzPluginData>
+    const hidden = wiki(...targets, page("a.md", [link("x"), link("y")], draft))
     const renamed = wiki(...targets, page("a.md", [link("x"), link("y")], titled("B")))
-    assert.deepStrictEqual(dependents(old, old, "a.md"), [])
-    assert.deepStrictEqual(dependents(old, moved, "a.md"), ["x.md", "z.md"])
-    assert.deepStrictEqual(dependents(old, renamed, "a.md"), ["x.md", "y.md"])
+    assert.deepStrictEqual(rendered(old, old, "a.md"), [])
+    assert.deepStrictEqual(rendered(old, moved, "a.md"), ["x.md", "z.md"])
+    assert.deepStrictEqual(rendered(old, renamed, "a.md"), ["x.md", "y.md"])
+    assert.deepStrictEqual(rendered(old, hidden, "a.md"), ["x.md", "y.md"])
   })
 
   test("the home page and the catalogs always come along, changed pages never do", () => {
     const catalog = { frontmatter: { title: "All", catalog: true } } as Partial<QuartzPluginData>
     const files = wiki(page("index.md"), page("all.md", [], catalog), page("a.md", [embed("a")]))
-    assert.deepStrictEqual(dependents(files, files, "a.md"), ["all.md", "index.md"])
-    assert.deepStrictEqual(dependents(files, files, "a.md", "index.md"), ["all.md"])
+    assert.deepStrictEqual(rendered(files, files, "a.md"), ["all.md", "index.md"])
+    assert.deepStrictEqual(rendered(files, files, "a.md", "index.md"), ["all.md"])
   })
 })

@@ -2,7 +2,6 @@ import sourceMapSupport from "source-map-support"
 sourceMapSupport.install(options)
 import path from "path"
 import { PerfTimer } from "./util/perf"
-import { existsSync } from "fs"
 import { rm } from "fs/promises"
 import { GlobbyFilterFunction, isGitIgnored } from "globby"
 import { styleText } from "util"
@@ -15,7 +14,7 @@ import chokidar from "chokidar"
 import { ProcessedContent } from "./plugins/vfile"
 import { Argv, BuildCtx } from "./util/ctx"
 import { glob, toPosixPath } from "./util/glob"
-import { ContentMap, dependentPages } from "./util/dependents"
+import { ChangedFiles, ContentMap, pagesToParse, pagesToRender } from "./util/dependents"
 import { readImages } from "./util/images"
 import { dropUnusedImages } from "./util/keptImages"
 import { trace } from "./util/trace"
@@ -203,7 +202,7 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
     pathsToParse.push(fullPath)
   }
 
-  const before = new Map(
+  const before: ChangedFiles = new Map(
     (Object.keys(changesSinceLastBuild) as FilePath[]).map((fp) => [fp, contentMap.get(fp)]),
   )
   for (const [file, change] of Object.entries(changesSinceLastBuild)) {
@@ -226,6 +225,7 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
     ctx.images,
   )
   const parse = async (paths: FilePath[]) => {
+    if (paths.length === 0) return
     for (const content of await parseMarkdown(ctx, paths)) {
       contentMap.set(content[1].data.relativePath!, {
         type: "markdown",
@@ -236,12 +236,13 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
   await parse(pathsToParse)
 
   ctx.trie = undefined
-  const dependents = dependentPages(contentMap, before)
-  const fullPath = (fp: FilePath) => joinSegments(argv.directory, fp) as FilePath
-  // WHY: a page deleted a moment ago is still in contentMap, and parsing it would end the process
-  await parse(dependents.parse.map(fullPath).filter((fp) => existsSync(fp)))
-  for (const fp of dependents.render) {
-    changesSinceLastBuild[fp] = "change"
+  const relinked = pagesToParse(contentMap, before)
+  for (const fp of relinked) {
+    before.set(fp, contentMap.get(fp))
+  }
+  await parse(relinked.map((fp) => joinSegments(argv.directory, fp) as FilePath))
+  for (const fp of [...relinked, ...pagesToRender(contentMap, before)]) {
+    changesSinceLastBuild[fp] = "refresh"
   }
 
   const changeEvents: ChangeEvent[] = Object.entries(changesSinceLastBuild).map(([fp, type]) => {

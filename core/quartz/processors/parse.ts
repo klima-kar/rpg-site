@@ -8,6 +8,7 @@ import { MarkdownContent, ProcessedContent } from "../plugins/vfile"
 import { PerfTimer } from "../util/perf"
 import { read } from "to-vfile"
 import { FilePath, QUARTZ, slugifyFilePath } from "../util/path"
+import { existsSync } from "fs"
 import path from "path"
 import workerpool, { Promise as WorkerPromise } from "workerpool"
 import { QuartzLogger } from "../util/log"
@@ -112,6 +113,8 @@ export function createFileParser(ctx: BuildCtx, fps: FilePath[]) {
           console.log(`[markdown] ${fp} -> ${file.data.slug} (${perf.timeSince()})`)
         }
       } catch (err) {
+        // WHY: trace ends the process, and a page can be deleted while a rebuild is about to read it
+        if (ctx.incremental && !existsSync(fp)) continue
         trace(`\nFailed to process markdown \`${fp}\``, err as Error)
       }
     }
