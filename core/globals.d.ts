@@ -13,7 +13,7 @@ declare global {
   interface Window {
     fetchData: Promise<ContentIndex>
     spaNavigate(url: URL, isBack?: boolean): void
-    addCleanup(fn: (...args: any[]) => void): void
+    addCleanup(fn: () => void): void
   }
 }
 

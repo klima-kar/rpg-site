@@ -396,8 +396,9 @@ part_refusals() {
     cd "$tree"
     echo "== our declaration files have no type errors (build.sh's tsc skips every .d.ts)"
     # WHY: a declaration of ours that contradicts the DOM's is reported in TypeScript's own lib.dom.d.ts
-    local errors
-    errors=$(node_modules/.bin/tsc --noEmit --skipLibCheck false | grep -F 'error TS' | grep -vP '^node_modules/(?!@typescript/)') || true
+    local output errors
+    output=$(node_modules/.bin/tsc --noEmit --skipLibCheck false) || [[ -n $output ]] || fail "tsc failed without naming an error"
+    errors=$(grep -vP '^(\s|$|node_modules/(?!@typescript/))' <<<"$output") || [[ $? == 1 ]]
     [[ -z $errors ]] || fail "type errors in the declaration files: $errors"
 
     echo "== Quartz tests (core with shared over it)"
