@@ -210,6 +210,8 @@ part_history() {
     printf -- '---\naliases: [Old Town/Port]\npermalink: atlas/pier\n---\nA quay.\n' >"$tmp/alias-wiki/content/03-Locations/Quay.md"
     echo '[[Port]] [[pier]]' >"$tmp/alias-wiki/content/03-Locations/Map.md"
     printf '![[Harbor]]\n\n[[Cellar]]\n' >"$tmp/alias-wiki/content/03-Locations/Guide.md"
+    mkdir "$tmp/alias-wiki/content/03-Locations/Guide"
+    echo 'North.' >"$tmp/alias-wiki/content/03-Locations/Guide/Route.md"
     session_files=$tmp/alias-wiki/content/assets/sessions/001
     mkdir -p "$session_files"
     echo 'We sailed.' >"$session_files/transcript.txt"
@@ -266,6 +268,7 @@ part_history() {
     locations=$tmp/alias/03-Locations
     echo 'Fresh paint.' >>"$tmp/alias-wiki/content/03-Locations/Harbor.md"
     wait_until grep -qF 'Fresh paint.' "$locations/Guide.html"
+    wait_until grep -qF 'Fresh paint.' "$locations/Guide/index.html"
     ! grep -qF 'href="../03-Locations/Cellar"' "$locations/Guide.html" || fail "Guide.html: a link to a note that does not exist yet"
     echo 'Dark.' >"$tmp/alias-wiki/content/03-Locations/Cellar.md"
     wait_until grep -qF 'href="../03-Locations/Cellar"' "$locations/Guide.html"

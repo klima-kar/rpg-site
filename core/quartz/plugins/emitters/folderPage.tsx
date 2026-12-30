@@ -159,6 +159,10 @@ export const FolderPage: QuartzEmitterPlugin<Partial<FolderPageOptions>> = (user
           (folderName) => folderName !== "." && folderName !== "tags",
         )
         folders.forEach((folder) => affectedFolders.add(folder))
+        // WHY: a folder without an index.md takes its text from the note named like it
+        if (allFiles.some((file) => file.slug?.startsWith(slug + "/"))) {
+          affectedFolders.add(slug as SimpleSlug)
+        }
       }
 
       // If there are affected folders, rebuild their pages
