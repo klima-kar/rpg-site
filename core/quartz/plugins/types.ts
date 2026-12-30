@@ -34,7 +34,8 @@ export type QuartzFilterPluginInstance = {
 }
 
 export type ChangeEvent = {
-  type: "add" | "change" | "delete"
+  /** "refresh": the page's own file did not change, but the page shows something of one that did. */
+  type: "add" | "change" | "delete" | "refresh"
   path: FilePath
   file?: VFile
 }

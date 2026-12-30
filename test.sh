@@ -214,6 +214,12 @@ part_history() {
     echo 'Ignored.md' >"$tmp/alias-wiki/content/.gitignore"
     printf -- '---\naliases: [Old Town/Port]\npermalink: atlas/pier\n---\nA quay.\n' >"$tmp/alias-wiki/content/03-Locations/Quay.md"
     echo '[[Port]] [[pier]]' >"$tmp/alias-wiki/content/03-Locations/Map.md"
+    printf '![[Harbor]]\n\n[[Cellar]]\n' >"$tmp/alias-wiki/content/03-Locations/Guide.md"
+    mkdir "$tmp/alias-wiki/content/03-Locations/Guide"
+    echo 'North.' >"$tmp/alias-wiki/content/03-Locations/Guide/Route.md"
+    session_files=$tmp/alias-wiki/content/assets/sessions/001
+    mkdir -p "$session_files"
+    echo 'We sailed.' >"$session_files/transcript.txt"
     "$ROOT/build.sh" "$tmp/alias-wiki" --tree "$tree" --no-check --out "$tmp/alias" -- --concurrency 2 --watch >"$tmp/watch.log" 2>&1 &
     watcher=$!
     wait_for_log() {
@@ -262,6 +268,25 @@ part_history() {
     wait_until grep -qF 'A long quay.' "$tmp/alias/03-Locations/Quay.html"
     ! grep -oE 'Parsed [0-9]+' "$tmp/watch.log" | tail -n +2 | grep -vE ' [01]$' ||
         fail "a rebuild after a change to one page parsed others too"
+
+    echo "== a rebuild also refreshes the pages that depend on the changed file"
+    locations=$tmp/alias/03-Locations
+    echo 'Fresh paint.' >>"$tmp/alias-wiki/content/03-Locations/Harbor.md"
+    wait_until grep -qF 'Fresh paint.' "$locations/Guide.html"
+    wait_until grep -qF 'Fresh paint.' "$locations/Guide/index.html"
+    ! grep -qF 'href="../03-Locations/Cellar"' "$locations/Guide.html" || fail "Guide.html: a link to a note that does not exist yet"
+    echo 'Dark.' >"$tmp/alias-wiki/content/03-Locations/Cellar.md"
+    wait_until grep -qF 'href="../03-Locations/Cellar"' "$locations/Guide.html"
+    wait_until grep -qF 'class="rpg-card-title">Cellar<' "$locations/index.html"
+    session="$tmp/alias/01-Sessions/Session-1---The-Road.html"
+    grep -qF 'sessions/001/transcript.txt' "$session" || fail "the session's page does not list its transcript"
+    rm "$session_files/transcript.txt"
+    lists_no_transcript() {
+        local html
+        html=$(<"$session")
+        [[ $html == *'</html>'* && $html != *'sessions/001/transcript.txt'* ]]
+    }
+    wait_until lists_no_transcript
     stop_watcher
 }
 

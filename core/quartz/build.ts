@@ -14,6 +14,7 @@ import chokidar from "chokidar"
 import { ProcessedContent } from "./plugins/vfile"
 import { Argv, BuildCtx } from "./util/ctx"
 import { glob, toPosixPath } from "./util/glob"
+import { ChangedFiles, ContentMap, pagesToParse, pagesToRender } from "./util/dependents"
 import { readImages } from "./util/images"
 import { dropUnusedImages } from "./util/keptImages"
 import { trace } from "./util/trace"
@@ -23,17 +24,6 @@ import { getStaticResourcesFromPlugins } from "./plugins"
 import { randomIdNonSecure } from "./util/random"
 import { ChangeEvent } from "./plugins/types"
 import { minimatch } from "minimatch"
-
-type ContentMap = Map<
-  FilePath,
-  | {
-      type: "markdown"
-      content: ProcessedContent
-    }
-  | {
-      type: "other"
-    }
->
 
 type BuildData = {
   ctx: BuildCtx
@@ -212,6 +202,9 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
     pathsToParse.push(fullPath)
   }
 
+  const before: ChangedFiles = new Map(
+    (Object.keys(changesSinceLastBuild) as FilePath[]).map((fp) => [fp, contentMap.get(fp)]),
+  )
   for (const [file, change] of Object.entries(changesSinceLastBuild)) {
     if (change === "delete") {
       contentMap.delete(file as FilePath)
@@ -231,12 +224,25 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
     Object.keys(changesSinceLastBuild) as FilePath[],
     ctx.images,
   )
-  const parsed = await parseMarkdown(ctx, pathsToParse)
-  for (const content of parsed) {
-    contentMap.set(content[1].data.relativePath!, {
-      type: "markdown",
-      content,
-    })
+  const parse = async (paths: FilePath[]) => {
+    if (paths.length === 0) return
+    for (const content of await parseMarkdown(ctx, paths)) {
+      contentMap.set(content[1].data.relativePath!, {
+        type: "markdown",
+        content,
+      })
+    }
+  }
+  await parse(pathsToParse)
+
+  ctx.trie = undefined
+  const relinked = pagesToParse(contentMap, before)
+  for (const fp of relinked) {
+    before.set(fp, contentMap.get(fp))
+  }
+  await parse(relinked.map((fp) => joinSegments(argv.directory, fp) as FilePath))
+  for (const fp of [...relinked, ...pagesToRender(contentMap, before)]) {
+    changesSinceLastBuild[fp] = "refresh"
   }
 
   const changeEvents: ChangeEvent[] = Object.entries(changesSinceLastBuild).map(([fp, type]) => {

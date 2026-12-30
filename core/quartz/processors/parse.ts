@@ -112,6 +112,9 @@ export function createFileParser(ctx: BuildCtx, fps: FilePath[]) {
           console.log(`[markdown] ${fp} -> ${file.data.slug} (${perf.timeSince()})`)
         }
       } catch (err) {
+        // WHY: trace ends the process, and a page can be deleted while a rebuild is about to read it
+        const { code, path: missing } = err as NodeJS.ErrnoException
+        if (ctx.incremental && code === "ENOENT" && missing === fp) continue
         trace(`\nFailed to process markdown \`${fp}\``, err as Error)
       }
     }
