@@ -187,11 +187,22 @@ jobs:
             ~/.cache/rpg-site/emojimap-*.json
           key: ${{ steps.kept.outputs.cache-primary-key }}
 
+      # WHY: actions/upload-pages-artifact cannot turn compression off; these are its tar options and artifact name.
+      - name: Pack the site
+        if: inputs.deploy && github.event_name != 'pull_request' && steps.build.outcome == 'success'
+        run: >-
+          tar --dereference --hard-dereference --directory "$RUNNER_TEMP/public" -cf "$RUNNER_TEMP/artifact.tar"
+          --exclude=.git --exclude=.github --exclude='.[^/]*' .
+
       - name: Upload the Pages artifact
         if: inputs.deploy && github.event_name != 'pull_request' && steps.build.outcome == 'success'
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          path: ${{ runner.temp }}/public
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
     needs: build
