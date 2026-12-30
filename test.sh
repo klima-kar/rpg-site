@@ -234,6 +234,25 @@ part_history() {
     wait_for_log 'Done rebuilding' "$ignored" "$inn"
     [[ ! -e $tmp/alias/03-Locations/Ignored.html ]] || fail "Ignored.html: a rebuild published a note that the wiki's .gitignore excludes"
     expect_links Inn 03-Locations/Inn Old-Town/Port atlas/pier
+
+    echo "== a deleted file does not stop the rebuilds after it, and each rebuild parses only what changed since the one before"
+    wait_until() {
+        local try
+        for try in {1..240}; do
+            ! "$@" || return 0
+            kill -0 "$watcher" 2>/dev/null || break
+            sleep 0.5
+        done
+        fail "the watching build did not get to \"$*\": $(tail -5 "$tmp/watch.log")"
+    }
+    echo 'Tide table' | tee "$tmp/alias-wiki/content/tides.txt" >"$tmp/alias-wiki/content/uncopied.txt"
+    wait_until test -s "$tmp/alias/tides.txt" -a -s "$tmp/alias/uncopied.txt"
+    rm "$tmp/alias/uncopied.txt" "$tmp/alias-wiki/content/tides.txt" "$tmp/alias-wiki/content/uncopied.txt"
+    wait_until test ! -e "$tmp/alias/tides.txt"
+    echo 'A long quay.' >>"$tmp/alias-wiki/content/03-Locations/Quay.md"
+    wait_until grep -qF 'A long quay.' "$tmp/alias/03-Locations/Quay.html"
+    grep -oE 'Parsed [0-9]+ Markdown files' "$tmp/watch.log" | tail -1 | grep -qF 'Parsed 1 ' ||
+        fail "a rebuild after a change to one page parsed others too: $(grep -F Parsed "$tmp/watch.log")"
     stop_watcher
 }
 
