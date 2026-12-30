@@ -86,6 +86,12 @@ function buildGroups(assetsDir: string, assetsUrl: string): SessionAssetGroup[] 
   return groups
 }
 
+/** The folder, from the content folder, with the files that a session's note lists. */
+export function assetsDirOf(note: string): string | undefined {
+  const match = path.basename(note).match(SESSION_FILE)
+  return match ? path.posix.join(layout.session_assets_dir, match[1].padStart(3, "0")) : undefined
+}
+
 export const SessionAssets: QuartzTransformerPlugin = () => {
   return {
     name: "SessionAssets",
@@ -98,23 +104,18 @@ export const SessionAssets: QuartzTransformerPlugin = () => {
               return
             }
 
-            const basename = path.basename(fullFp)
-            const match = basename.match(SESSION_FILE)
-            if (!match) {
+            const dir = assetsDirOf(fullFp)
+            if (!dir) {
               return
             }
 
-            const sessionId = match[1].padStart(3, "0")
-            const assetsDir = path.join(ctx.argv.directory, layout.session_assets_dir, sessionId)
+            const assetsDir = path.join(ctx.argv.directory, dir)
             if (!fs.existsSync(assetsDir)) {
               return
             }
 
             const noteDir = path.posix.dirname(file.data.relativePath ?? fullFp)
-            const assetsUrl = path.posix.relative(
-              noteDir,
-              path.posix.join(layout.session_assets_dir, sessionId),
-            )
+            const assetsUrl = path.posix.relative(noteDir, dir)
             const groups = buildGroups(assetsDir, assetsUrl)
             if (groups.length > 0) {
               file.data.sessionAssets = groups
