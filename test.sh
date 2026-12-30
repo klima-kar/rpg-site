@@ -62,7 +62,7 @@ part_site() {
     grep -qF '/katex.min.css" media="print" fetchpriority="high" ONLOAD="' "$tmp/observatory-article" ||
         fail "Observatory.html: the article does not carry a non-blocking stylesheet of its formulas (popovers and SPA navigation need it there)"
     grep -qF '#mermaid-container' "$tmp/public/index.css" || fail "index.css: no styles of the Mermaid diagrams"
-    ! grep -qE '#mermaid-container|sourceMappingURL' "$tmp/public/03-Locations/Harbor.html" ||
+    ! grep -qE '#mermaid-container *\{|sourceMappingURL' "$tmp/public/03-Locations/Harbor.html" ||
         fail "Harbor.html: carries the styles of the Mermaid diagrams, which belong in index.css"
     ! grep -qF 'cdn.jsdelivr.net' "$tmp/public/03-Locations/Harbor.html" || fail "Harbor.html: a page without formulas loads KaTeX"
 

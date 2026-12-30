@@ -82,7 +82,7 @@ def main() -> int:
     for rel in only_b:
         print(f"  only in after:  {rel}")
     for rel in different[: args.show]:
-        print(f"  DIFFERENT {rel}\n{first_difference(a[rel].read_bytes(), b[rel].read_bytes())}")
+        print(f"  DIFFERENT {rel}\n{first_difference(renumber_explorer_ids(a[rel].read_bytes()), renumber_explorer_ids(b[rel].read_bytes()))}")
     ok = not (different or only_a or only_b)
     print("IDENTICAL (up to explorer ids)" if ok else "NOT IDENTICAL")
     return 0 if ok else 1

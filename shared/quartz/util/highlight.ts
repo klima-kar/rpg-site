@@ -24,7 +24,8 @@ export function highlight(searchTerm: string, text: string, trim?: boolean) {
   let tokenizedText = text.split(/\s+/).filter((t) => t !== "")
 
   let startIndex = 0
-  let endIndex = tokenizedText.length - 1
+  const wordCount = tokenizedText.length
+  let endIndex = wordCount
   if (trim) {
     const includesCheck = (tok: string) =>
       tokenizedTerms.some((term) => tok.toLowerCase().startsWith(term.toLowerCase()))
@@ -42,7 +43,7 @@ export function highlight(searchTerm: string, text: string, trim?: boolean) {
     }
 
     startIndex = Math.max(bestIndex - contextWindowWords, 0)
-    endIndex = Math.min(startIndex + 2 * contextWindowWords, tokenizedText.length - 1)
+    endIndex = Math.min(startIndex + 2 * contextWindowWords, wordCount)
     tokenizedText = tokenizedText.slice(startIndex, endIndex)
   }
 
@@ -58,7 +59,5 @@ export function highlight(searchTerm: string, text: string, trim?: boolean) {
     })
     .join(" ")
 
-  return `${startIndex === 0 ? "" : "..."}${slice}${
-    endIndex === tokenizedText.length - 1 ? "" : "..."
-  }`
+  return `${startIndex === 0 ? "" : "..."}${slice}${endIndex === wordCount ? "" : "..."}`
 }

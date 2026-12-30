@@ -133,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           for side in base pr; do
-            hash=$(cd "$side" && { printf '%s\n' build.sh core/package.json core/package-lock.json
+            hash=$(cd "$side" && { printf '%s\n' build.sh UPSTREAM core/package.json core/package-lock.json
               git grep -l keptImage -- core shared || true; } | xargs git ls-files -s -- | sha256sum | cut -c1-16)
             echo "$side=$hash" | tee -a "$GITHUB_OUTPUT"
           done

@@ -89,6 +89,7 @@ function leave(url: URL, isBack: boolean) {
 // WHY: on Back the browser restores the place before the page is downloaded, in the document of the page being left
 let scrollTimer: number | undefined
 let savedScroll: number | undefined
+let isReturning = false
 function saveScroll() {
   clearTimeout(scrollTimer)
   history.replaceState({ ...history.state, scrollY: window.scrollY }, "")
@@ -129,8 +130,9 @@ async function showPage(url: URL, contents: string, isBack: boolean) {
     } else {
       window.scrollTo({ top: 0 })
     }
-  } else if (savedScroll !== undefined) {
-    window.scrollTo({ top: savedScroll, behavior: "instant" })
+  } else {
+    if (savedScroll !== undefined) window.scrollTo({ top: savedScroll, behavior: "instant" })
+    isReturning = false
   }
 
   const elementsToRemove = document.head.querySelectorAll(":not([data-persist])")
@@ -182,12 +184,14 @@ function createRouter() {
 
     window.addEventListener("scroll", () => {
       clearTimeout(scrollTimer)
+      if (isReturning) return
       scrollTimer = window.setTimeout(saveScroll, 200)
     })
 
     window.addEventListener("popstate", (event) => {
       clearTimeout(scrollTimer)
       savedScroll = history.state?.scrollY
+      isReturning = true
       const { url } = getOpts(event) ?? {}
       if (window.location.hash && window.location.pathname === url?.pathname) return
       navigate(new URL(window.location.toString()), true)

@@ -128,7 +128,7 @@ jobs:
         working-directory: .rpg-site
         run: |
           set -euo pipefail
-          hash=$({ printf '%s\n' build.sh core/package.json core/package-lock.json
+          hash=$({ printf '%s\n' build.sh UPSTREAM core/package.json core/package-lock.json
             git grep -l keptImage -- core shared || true; } | xargs git ls-files -s -- | sha256sum | cut -c1-16)
           echo "hash=$hash" | tee -a "$GITHUB_OUTPUT"
 
