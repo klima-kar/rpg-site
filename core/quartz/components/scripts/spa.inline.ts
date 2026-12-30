@@ -86,9 +86,18 @@ function leave(url: URL, isBack: boolean) {
   }
 }
 
+// WHY: on Back the browser restores the place before the page is downloaded, in the document of the page being left
+let scrollTimer: number | undefined
+let savedScroll: number | undefined
+function saveScroll() {
+  clearTimeout(scrollTimer)
+  history.replaceState({ ...history.state, scrollY: window.scrollY }, "")
+}
+
 let p: DOMParser
 async function showPage(url: URL, contents: string, isBack: boolean) {
   p = p || new DOMParser()
+  if (!isBack) saveScroll()
   const event: CustomEventMap["prenav"] = new CustomEvent("prenav", { detail: {} })
   document.dispatchEvent(event)
 
@@ -120,6 +129,8 @@ async function showPage(url: URL, contents: string, isBack: boolean) {
     } else {
       window.scrollTo({ top: 0 })
     }
+  } else if (savedScroll !== undefined) {
+    window.scrollTo({ top: savedScroll, behavior: "instant" })
   }
 
   const elementsToRemove = document.head.querySelectorAll(":not([data-persist])")
@@ -159,6 +170,7 @@ function createRouter() {
 
       if (isSamePage(url) && url.hash) {
         if (!cancel()) return
+        saveScroll()
         const el = document.getElementById(decodeURIComponent(url.hash.substring(1)))
         el?.scrollIntoView()
         history.pushState({}, "", url)
@@ -168,7 +180,14 @@ function createRouter() {
       navigate(url, false)
     })
 
+    window.addEventListener("scroll", () => {
+      clearTimeout(scrollTimer)
+      scrollTimer = window.setTimeout(saveScroll, 200)
+    })
+
     window.addEventListener("popstate", (event) => {
+      clearTimeout(scrollTimer)
+      savedScroll = history.state?.scrollY
       const { url } = getOpts(event) ?? {}
       if (window.location.hash && window.location.pathname === url?.pathname) return
       navigate(new URL(window.location.toString()), true)
