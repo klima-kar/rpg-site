@@ -1,4 +1,4 @@
-export declare global {
+declare global {
   interface Document {
     addEventListener<K extends keyof CustomEventMap>(
       type: K,
@@ -8,11 +8,13 @@ export declare global {
       type: K,
       listener: (this: Document, ev: CustomEventMap[K]) => void,
     ): void
-    dispatchEvent<K extends keyof CustomEventMap>(ev: CustomEventMap[K] | UIEvent): void
+    dispatchEvent<K extends keyof CustomEventMap>(ev: CustomEventMap[K] | UIEvent): boolean
   }
   interface Window {
     fetchData: Promise<ContentIndex>
-    spaNavigate(url: URL, isBack: boolean = false)
-    addCleanup(fn: (...args: any[]) => void)
+    spaNavigate(url: URL, isBack?: boolean): void
+    addCleanup(fn: () => void): void
   }
 }
+
+export {}
