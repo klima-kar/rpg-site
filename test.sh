@@ -393,8 +393,14 @@ part_refusals() {
     expect_compare 3
     grep -qF 'after: the build failed' "$tmp/compare.log" || fail "compare.sh does not say which build failed"
 
-    echo "== Quartz tests (core with shared over it)"
     cd "$tree"
+    echo "== our declaration files have no type errors (build.sh's tsc skips every .d.ts)"
+    # WHY: a declaration of ours that contradicts the DOM's is reported in TypeScript's own lib.dom.d.ts
+    local errors
+    errors=$(node_modules/.bin/tsc --noEmit --skipLibCheck false | grep -F 'error TS' | grep -vP '^node_modules/(?!@typescript/)') || true
+    [[ -z $errors ]] || fail "type errors in the declaration files: $errors"
+
+    echo "== Quartz tests (core with shared over it)"
     mapfile -t tests < <(find quartz -name '*.test.ts' | LC_ALL=C sort)
     [[ ${#tests[@]} -gt 0 ]] || fail "no *.test.ts in the build tree"
     node_modules/.bin/tsx --test "${tests[@]}"
