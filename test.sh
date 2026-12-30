@@ -251,8 +251,8 @@ part_history() {
     wait_until test ! -e "$tmp/alias/tides.txt"
     echo 'A long quay.' >>"$tmp/alias-wiki/content/03-Locations/Quay.md"
     wait_until grep -qF 'A long quay.' "$tmp/alias/03-Locations/Quay.html"
-    grep -oE 'Parsed [0-9]+ Markdown files' "$tmp/watch.log" | tail -1 | grep -qF 'Parsed 1 ' ||
-        fail "a rebuild after a change to one page parsed others too: $(grep -F Parsed "$tmp/watch.log")"
+    ! grep -oE 'Parsed [0-9]+' "$tmp/watch.log" | tail -n +2 | grep -vE ' [01]$' ||
+        fail "a rebuild after a change to one page parsed others too"
     stop_watcher
 }
 
