@@ -159,7 +159,7 @@ emojimap() {
     if [[ ! -f $cache ]] || ! echo "$sha  $cache" | sha256sum --quiet -c - 2>/dev/null; then
         part=$cache.part.$$
         mkdir -p "$(dirname "$cache")"
-        curl -fsSL --retry 3 -o "$part" \
+        curl -fsSL --retry 7 --retry-all-errors --retry-max-time 120 --connect-timeout 10 --speed-time 15 -o "$part" \
             "https://raw.githubusercontent.com/jackyzha0/quartz/$pin/$EMOJIMAP"
         if ! echo "$sha  $part" | sha256sum --quiet -c -; then
             rm -f "$part"

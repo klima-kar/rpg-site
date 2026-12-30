@@ -133,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           for side in base pr; do
-            hash=$(cd "$side" && { printf '%s\n' build.sh core/package.json core/package-lock.json
+            hash=$(cd "$side" && { printf '%s\n' build.sh UPSTREAM core/package.json core/package-lock.json
               git grep -l keptImage -- core shared || true; } | xargs git ls-files -s -- | sha256sum | cut -c1-16)
             echo "$side=$hash" | tee -a "$GITHUB_OUTPUT"
           done
@@ -146,6 +146,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
+            ~/.cache/rpg-site/emojimap-*.json
           key: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ steps.code.outputs.base }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ steps.code.outputs.base }}-
 
@@ -170,6 +171,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
+            ~/.cache/rpg-site/emojimap-*.json
           key: ${{ steps.kept.outputs.cache-primary-key }}
 
       - name: Build the wiki with the base branch and with this pull request

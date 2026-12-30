@@ -13,6 +13,7 @@ import graphLoader from "../../components/scripts/graphLoader.inline"
 // @ts-ignore
 import graphRenderer from "../../components/scripts/graph.lazy"
 import styles from "../../styles/custom.scss"
+import mermaidStyle from "../../components/styles/mermaid.scss"
 import popoverStyle from "../../components/styles/popover.scss"
 import { BuildCtx } from "../../util/ctx"
 import { QuartzComponent } from "../../components/types"
@@ -94,6 +95,7 @@ function addGlobalPageResources(ctx: BuildCtx, componentResources: ComponentReso
     componentResources.css.push(popoverStyle)
   }
 
+  componentResources.css.push(mermaidStyle)
   componentResources.afterDOMLoaded.push(imagesScript)
 
   if (cfg.analytics?.provider === "google") {

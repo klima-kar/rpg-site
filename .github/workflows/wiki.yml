@@ -128,7 +128,7 @@ jobs:
         working-directory: .rpg-site
         run: |
           set -euo pipefail
-          hash=$({ printf '%s\n' build.sh core/package.json core/package-lock.json
+          hash=$({ printf '%s\n' build.sh UPSTREAM core/package.json core/package-lock.json
             git grep -l keptImage -- core shared || true; } | xargs git ls-files -s -- | sha256sum | cut -c1-16)
           echo "hash=$hash" | tee -a "$GITHUB_OUTPUT"
 
@@ -141,6 +141,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
+            ~/.cache/rpg-site/emojimap-*.json
           key: wiki-${{ steps.setup-node.outputs.node-version }}-${{ steps.code.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: wiki-${{ steps.setup-node.outputs.node-version }}-${{ steps.code.outputs.hash }}-
 
@@ -183,6 +184,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
+            ~/.cache/rpg-site/emojimap-*.json
           key: ${{ steps.kept.outputs.cache-primary-key }}
 
       - name: Upload the Pages artifact
