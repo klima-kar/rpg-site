@@ -16,7 +16,6 @@ function pageOf(entry: ContentEntry | undefined): QuartzPluginData | undefined {
   return entry?.type === "markdown" ? entry.content[1].data : undefined
 }
 
-/** The addresses that links to a file can lead to. */
 function addresses(path: FilePath, entry: ContentEntry | undefined): Set<string> {
   return new Set(entry && [slugifyFilePath(path), ...(pageOf(entry)?.aliases ?? [])])
 }
@@ -44,7 +43,6 @@ function embeds(tree: Root, slug: FullSlug): boolean {
   return found
 }
 
-/** The pages whose list of backlinks a change of one page alters. */
 function backlinkTargets(before?: QuartzPluginData, after?: QuartzPluginData): Set<SimpleSlug> {
   const [old, current] = [new Set(before?.links), new Set(after?.links)]
   const looksSame =
