@@ -66,7 +66,12 @@ async function mouseEnterHandler(
 
   if (!response) return
   const [contentType] = response.headers.get("Content-Type")!.split(";")
-  const [contentTypeCategory, typeInfo] = contentType.split("/")
+  const isImage = contentType.startsWith("image/")
+  const isPdf = contentType === "application/pdf"
+  if (!isImage && !isPdf && contentType !== "text/html") {
+    await response.body?.cancel()
+    return
+  }
 
   const popoverElement = document.createElement("div")
   popoverElement.id = popoverId
@@ -76,38 +81,28 @@ async function mouseEnterHandler(
   popoverInner.dataset.contentType = contentType ?? undefined
   popoverElement.appendChild(popoverInner)
 
-  switch (contentTypeCategory) {
-    case "image":
-      const img = document.createElement("img")
-      img.src = targetUrl.toString()
-      img.alt = targetUrl.pathname
+  if (isImage) {
+    const img = document.createElement("img")
+    img.src = targetUrl.toString()
+    img.alt = targetUrl.pathname
+    popoverInner.appendChild(img)
+  } else if (isPdf) {
+    const pdf = document.createElement("iframe")
+    pdf.src = targetUrl.toString()
+    popoverInner.appendChild(pdf)
+  } else {
+    const contents = await response.text()
+    const html = p.parseFromString(contents, "text/html")
+    normalizeRelativeURLs(html, targetUrl)
+    // prepend all IDs inside popovers to prevent duplicates
+    html.querySelectorAll("[id]").forEach((el) => {
+      const targetID = `popover-internal-${el.id}`
+      el.id = targetID
+    })
+    const elts = [...html.getElementsByClassName("popover-hint")]
+    if (elts.length === 0) return
 
-      popoverInner.appendChild(img)
-      break
-    case "application":
-      switch (typeInfo) {
-        case "pdf":
-          const pdf = document.createElement("iframe")
-          pdf.src = targetUrl.toString()
-          popoverInner.appendChild(pdf)
-          break
-        default:
-          break
-      }
-      break
-    default:
-      const contents = await response.text()
-      const html = p.parseFromString(contents, "text/html")
-      normalizeRelativeURLs(html, targetUrl)
-      // prepend all IDs inside popovers to prevent duplicates
-      html.querySelectorAll("[id]").forEach((el) => {
-        const targetID = `popover-internal-${el.id}`
-        el.id = targetID
-      })
-      const elts = [...html.getElementsByClassName("popover-hint")]
-      if (elts.length === 0) return
-
-      elts.forEach((elt) => popoverInner.appendChild(elt))
+    elts.forEach((elt) => popoverInner.appendChild(elt))
   }
 
   if (!!document.getElementById(popoverId)) {
