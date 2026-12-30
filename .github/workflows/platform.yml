@@ -146,6 +146,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
+            ~/.cache/rpg-site/emojimap-*.json
           key: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ steps.code.outputs.base }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: wikis-${{ matrix.wiki.name }}-${{ steps.node.outputs.node-version }}-${{ steps.code.outputs.base }}-
 
@@ -170,6 +171,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
+            ~/.cache/rpg-site/emojimap-*.json
           key: ${{ steps.kept.outputs.cache-primary-key }}
 
       - name: Build the wiki with the base branch and with this pull request

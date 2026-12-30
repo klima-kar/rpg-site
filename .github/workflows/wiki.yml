@@ -141,6 +141,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
+            ~/.cache/rpg-site/emojimap-*.json
           key: wiki-${{ steps.setup-node.outputs.node-version }}-${{ steps.code.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: wiki-${{ steps.setup-node.outputs.node-version }}-${{ steps.code.outputs.hash }}-
 
@@ -183,6 +184,7 @@ jobs:
           path: |
             ${{ runner.temp }}/tree/.rpg-site-tree
             ${{ runner.temp }}/tree/node_modules
+            ~/.cache/rpg-site/emojimap-*.json
           key: ${{ steps.kept.outputs.cache-primary-key }}
 
       - name: Upload the Pages artifact
