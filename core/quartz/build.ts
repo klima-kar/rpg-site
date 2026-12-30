@@ -40,7 +40,6 @@ type BuildData = {
   ignored: GlobbyFilterFunction
   mut: Mutex
   contentMap: ContentMap
-  changesSinceLastBuild: Record<FilePath, ChangeEvent["type"]>
   lastBuildMs: number
 }
 
@@ -145,7 +144,6 @@ async function startWatching(
       return false
     },
 
-    changesSinceLastBuild: {},
     lastBuildMs: 0,
   }
 
@@ -183,13 +181,12 @@ async function startWatching(
 }
 
 async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildData: BuildData) {
-  const { ctx, contentMap, mut, changesSinceLastBuild } = buildData
+  const { ctx, contentMap, mut } = buildData
   const { argv, cfg } = ctx
 
   const buildId = randomIdNonSecure()
   ctx.buildId = buildId
   buildData.lastBuildMs = new Date().getTime()
-  const numChangesInBuild = changes.length
   const release = await mut.acquire()
 
   // if there's another build after us, release and let them do it
@@ -202,8 +199,8 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
   perf.addEvent("rebuild")
   console.log(styleText("yellow", "Detected change, rebuilding..."))
 
-  // update changesSinceLastBuild
-  for (const change of changes) {
+  const changesSinceLastBuild: Record<FilePath, ChangeEvent["type"]> = {}
+  for (const change of changes.splice(0)) {
     changesSinceLastBuild[change.path] = change.type
   }
 
@@ -297,7 +294,6 @@ async function rebuild(changes: ChangeEvent[], clientRefresh: () => void, buildD
 
   console.log(`Emitted ${emittedFiles} files to \`${argv.output}\` in ${perf.timeSince("rebuild")}`)
   console.log(styleText("green", `Done rebuilding in ${perf.timeSince()}`))
-  changes.splice(0, numChangesInBuild)
   clientRefresh()
   release()
 }
