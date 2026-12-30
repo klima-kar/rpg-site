@@ -162,7 +162,7 @@ part_pages() {
     mkdir "$tmp/twin-wiki/content/03-Locations/Cave"
     echo 'A cave.' >"$tmp/twin-wiki/content/03-Locations/Cave.md"
     echo 'A lake.' >"$tmp/twin-wiki/content/03-Locations/Cave/Lake.md"
-    sed -i 's/cdnCaching: true/cdnCaching: false/' "$tmp/twin-wiki/quartz.config.ts"
+    sed -i -e 's/cdnCaching: true/cdnCaching: false/' -e 's/typography: {/&title: "Cinzel",/' "$tmp/twin-wiki/quartz.config.ts"
     "$ROOT/build.sh" "$tmp/twin-wiki" --tree "$tree" --no-check --out "$tmp/twin" >/dev/null
     for want in 'href="../../static/icon.png"' 'content="https://test.example.com/03-Locations/Cave/index"' \
         'content="https://test.example.com/03-Locations/Cave-og-image.webp"'; do

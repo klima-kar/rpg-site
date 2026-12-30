@@ -38,6 +38,9 @@ const woff2Browser =
 
 async function fetchFontStylesheet(href: string): Promise<string> {
   const response = await fetch(href, { headers: { "User-Agent": woff2Browser } })
+  if (!response.ok) {
+    throw new Error(`Failed to fetch the font stylesheet ${href}: ${response.status}`)
+  }
   return response.text()
 }
 
