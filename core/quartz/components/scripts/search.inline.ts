@@ -1,5 +1,7 @@
 import { ContentDetails } from "../../plugins/emitters/contentIndex"
 import { registerEscapeHandler, removeAllChildren } from "./util"
+import { escapeHTML, unescapeHTML } from "../../util/escape"
+import { highlight, splitAtMatches, tokenizeTerm } from "../../util/highlight"
 import { findNotes, toWords, Words } from "../../util/noteSearch"
 import { FullSlug, normalizeRelativeURLs, resolveRelative } from "../../util/path"
 
@@ -21,66 +23,8 @@ const firstTextResultsMs = 500
 
 const p = new DOMParser()
 const fetchContentCache: Map<FullSlug, Element[]> = new Map()
-const contextWindowWords = 30
 const numSearchResults = 8
 const numTagResults = 5
-
-const tokenizeTerm = (term: string) => {
-  const tokens = term.split(/\s+/).filter((t) => t.trim() !== "")
-  const tokenLen = tokens.length
-  if (tokenLen > 1) {
-    for (let i = 1; i < tokenLen; i++) {
-      tokens.push(tokens.slice(0, i + 1).join(" "))
-    }
-  }
-
-  return tokens.sort((a, b) => b.length - a.length) // always highlight longest terms first
-}
-
-function highlight(searchTerm: string, text: string, trim?: boolean) {
-  const tokenizedTerms = tokenizeTerm(searchTerm)
-  let tokenizedText = text.split(/\s+/).filter((t) => t !== "")
-
-  let startIndex = 0
-  let endIndex = tokenizedText.length - 1
-  if (trim) {
-    const includesCheck = (tok: string) =>
-      tokenizedTerms.some((term) => tok.toLowerCase().startsWith(term.toLowerCase()))
-    const occurrencesIndices = tokenizedText.map(includesCheck)
-
-    let bestSum = 0
-    let bestIndex = 0
-    for (let i = 0; i < Math.max(tokenizedText.length - contextWindowWords, 0); i++) {
-      const window = occurrencesIndices.slice(i, i + contextWindowWords)
-      const windowSum = window.reduce((total, cur) => total + (cur ? 1 : 0), 0)
-      if (windowSum >= bestSum) {
-        bestSum = windowSum
-        bestIndex = i
-      }
-    }
-
-    startIndex = Math.max(bestIndex - contextWindowWords, 0)
-    endIndex = Math.min(startIndex + 2 * contextWindowWords, tokenizedText.length - 1)
-    tokenizedText = tokenizedText.slice(startIndex, endIndex)
-  }
-
-  const slice = tokenizedText
-    .map((tok) => {
-      // see if this tok is prefixed by any search terms
-      for (const searchTok of tokenizedTerms) {
-        if (tok.toLowerCase().includes(searchTok.toLowerCase())) {
-          const regex = new RegExp(searchTok.toLowerCase(), "gi")
-          return tok.replace(regex, `<span class="highlight">$&</span>`)
-        }
-      }
-      return tok
-    })
-    .join(" ")
-
-  return `${startIndex === 0 ? "" : "..."}${slice}${
-    endIndex === tokenizedText.length - 1 ? "" : "..."
-  }`
-}
 
 function highlightHTML(searchTerm: string, el: HTMLElement) {
   const p = new DOMParser()
@@ -97,19 +41,10 @@ function highlightHTML(searchTerm: string, el: HTMLElement) {
 
   const highlightTextNodes = (node: Node, term: string) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const nodeText = node.nodeValue ?? ""
-      const regex = new RegExp(term.toLowerCase(), "gi")
-      const matches = nodeText.match(regex)
-      if (!matches || matches.length === 0) return
+      const parts = splitAtMatches(node.nodeValue ?? "", term)
+      if (parts.length === 1) return
       const spanContainer = document.createElement("span")
-      let lastIndex = 0
-      for (const match of matches) {
-        const matchIndex = nodeText.indexOf(match, lastIndex)
-        spanContainer.appendChild(document.createTextNode(nodeText.slice(lastIndex, matchIndex)))
-        spanContainer.appendChild(createHighlightSpan(match))
-        lastIndex = matchIndex + match.length
-      }
-      spanContainer.appendChild(document.createTextNode(nodeText.slice(lastIndex)))
+      spanContainer.append(...parts.map((part, i) => (i % 2 ? createHighlightSpan(part) : part)))
       node.parentNode?.replaceChild(spanContainer, node)
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       if ((node as HTMLElement).classList.contains("highlight")) return
@@ -167,9 +102,7 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     searchBar.value = "" // clear the input when we dismiss the search
     if (sidebar) sidebar.style.zIndex = ""
     removeAllChildren(results)
-    if (preview) {
-      removeAllChildren(preview)
-    }
+    clearPreview()
     searchLayout.classList.remove("display-results")
     searchButton.focus()
   }
@@ -235,12 +168,10 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
       if (results.contains(document.activeElement)) {
         const active = document.activeElement as HTMLInputElement
         if (active.classList.contains("no-match")) return
-        await displayPreview(active)
         active.click()
       } else {
         const anchor = document.getElementsByClassName("result-card")[0] as HTMLInputElement | null
         if (!anchor || anchor.classList.contains("no-match")) return
-        await displayPreview(anchor)
         anchor.click()
       }
     } else if (e.key === "ArrowUp" || (e.shiftKey && e.key === "Tab")) {
@@ -281,7 +212,7 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
   ) => {
     return {
       slug,
-      title: searchType === "tags" ? data[slug].title : highlight(term, data[slug].title ?? ""),
+      title: highlight(searchType === "tags" ? "" : term, data[slug].title ?? ""),
       content: highlight(term, texts.get(slug)?.content ?? "", true),
       tags: highlightTags(searchType, term.substring(1), data[slug].tags),
     }
@@ -295,9 +226,9 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     return tags
       .map((tag) => {
         if (tag.toLowerCase().includes(term.toLowerCase())) {
-          return `<li><p class="match-tag">#${tag}</p></li>`
+          return `<li><p class="match-tag">#${escapeHTML(tag)}</p></li>`
         } else {
-          return `<li><p>#${tag}</p></li>`
+          return `<li><p>#${escapeHTML(tag)}</p></li>`
         }
       })
       .slice(0, numTagResults)
@@ -348,8 +279,8 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     currentHover = null
     if (finalResults.length === 0 && !moreToCome) {
       results.innerHTML = `<a class="result-card no-match">
-          <h3>No results.</h3>
-          <p>Try another search term?</p>
+          <h3>${escapeHTML(searchLayout.dataset.noResults ?? "")}</h3>
+          <p>${escapeHTML(searchLayout.dataset.noResultsHint ?? "")}</p>
       </a>`
     } else {
       results.append(...finalResults.map(resultToHTML))
@@ -357,7 +288,7 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
 
     if (finalResults.length === 0) {
       // no results, clear previous preview
-      if (preview) removeAllChildren(preview)
+      clearPreview()
     } else {
       // focus on first result, then also dispatch preview immediately
       const selected = [...results.children].find((card) => card.id === focusedSlug)
@@ -389,13 +320,21 @@ function setupSearch(searchElement: Element, currentSlug: FullSlug) {
     return contents
   }
 
+  let previewed: HTMLElement | undefined
+  function clearPreview() {
+    previewed = undefined
+    preview?.replaceChildren()
+  }
+
   async function displayPreview(el: HTMLElement | null) {
     if (!searchLayout || !enablePreview || !el || !preview) return
     if (getComputedStyle(preview).display === "none") return
+    previewed = el
     const slug = el.id as FullSlug
     const innerDiv = await fetchContent(slug).then((contents) =>
       contents.flatMap((el) => [...highlightHTML(currentSearchTerm, el as HTMLElement).children]),
     )
+    if (previewed !== el) return
     previewInner = document.createElement("div")
     previewInner.classList.add("preview-inner")
     previewInner.append(...innerDiv)
@@ -495,7 +434,8 @@ async function fetchText(abort: AbortController) {
     unfinishedLine = lines.pop()!
     for (const line of lines) {
       if (line === "[" || line === "") continue
-      const [slug, content] = JSON.parse(line.replace(/,$/, "")) as [FullSlug, string]
+      const [slug, escaped] = JSON.parse(line.replace(/,$/, "")) as [FullSlug, string]
+      const content = unescapeHTML(escaped)
       if (!texts.has(slug)) texts.set(slug, { content, words: toWords(content) })
     }
   }

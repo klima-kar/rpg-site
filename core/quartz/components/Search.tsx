@@ -46,7 +46,12 @@ export default ((userOpts?: Partial<SearchOptions>) => {
               data-loading={t("search_text_loading")}
               data-failed={t("search_text_failed")}
             ></p>
-            <div class="search-layout" data-preview={opts.enablePreview}></div>
+            <div
+              class="search-layout"
+              data-preview={opts.enablePreview}
+              data-no-results={t("search_no_results")}
+              data-no-results-hint={t("search_no_results_hint")}
+            ></div>
           </div>
         </div>
       </div>
