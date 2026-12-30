@@ -61,6 +61,9 @@ part_site() {
     ! grep -qE 'katex-error|\$|\\frac|\\sin' "$tmp/observatory-article" || fail "Observatory.html: a formula was left as TeX source"
     grep -qF '/katex.min.css" media="print" fetchpriority="high" ONLOAD="' "$tmp/observatory-article" ||
         fail "Observatory.html: the article does not carry a non-blocking stylesheet of its formulas (popovers and SPA navigation need it there)"
+    grep -qF '#mermaid-container' "$tmp/public/index.css" || fail "index.css: no styles of the Mermaid diagrams"
+    ! grep -qE '#mermaid-container|sourceMappingURL' "$tmp/public/03-Locations/Harbor.html" ||
+        fail "Harbor.html: carries the styles of the Mermaid diagrams, which belong in index.css"
     ! grep -qF 'cdn.jsdelivr.net' "$tmp/public/03-Locations/Harbor.html" || fail "Harbor.html: a page without formulas loads KaTeX"
 
     theatre=$tmp/public/03-Locations/Theatre.html
@@ -122,16 +125,17 @@ part_site() {
 }
 
 part_pages() {
-    echo "== the card counter, yes/no metadata and the failed-navigation message are in the wiki's language"
+    echo "== the card counter, yes/no metadata, the failed-navigation message and the empty search are in the wiki's language"
     cp -r "$wiki" "$tmp/words-wiki"
     sed -i '/Component.Graph()/d' "$tmp/words-wiki/quartz.layout.ts"
     printf -- '---\ncatalog: true\nalive: true\nretired: false\n---\n' >"$tmp/words-wiki/content/02-People/Everyone.md"
-    for words in 'en|{shown} of {total}|Yes|No|No connection,' 'pl|{shown} z {total}|Tak|Nie|Brak połączenia,'; do
-        IFS='|' read -r language counter yes no failed <<<"$words"
+    for words in 'en|{shown} of {total}|Yes|No|No connection,|No results.' \
+        'pl|{shown} z {total}|Tak|Nie|Brak połączenia,|Brak wyników.'; do
+        IFS='|' read -r language counter yes no failed nothing <<<"$words"
         edit_site_json "$tmp/words-wiki/site.json" "{\"language\": \"$language\"}"
         "$ROOT/build.sh" "$tmp/words-wiki" --tree "$tree" --no-check --out "$tmp/words-$language" >/dev/null
         for want in "data-format=\"$counter\"" "class=\"field-value\">$yes<" "class=\"field-value\">$no<" \
-            "class=\"navigation-failed\" role=\"alert\" hidden>$failed"; do
+            "class=\"navigation-failed\" role=\"alert\" hidden>$failed" "data-no-results=\"$nothing\""; do
             grep -qF -- "$want" "$tmp/words-$language/02-People/Everyone.html" || fail "Everyone.html ($language): no $want"
         done
     done
